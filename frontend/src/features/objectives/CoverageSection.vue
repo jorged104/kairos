@@ -38,10 +38,10 @@ const unlink = change((id: string) => unlinkObjective(props.objective.id, 'proje
 
 <template>
   <section class="rounded-xl border bg-background" :aria-label="t('objectives.coverage')">
-    <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+    <div class="flex min-h-13 flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
       <h2 class="font-medium">{{ t('objectives.coverage') }}</h2>
-      <Button v-if="manage" size="sm" variant="outline" :aria-expanded="adding" data-testid="coverage-add" @click="adding = !adding">
-        <Plus aria-hidden="true" />{{ t('objectives.linkCoverage') }}
+      <Button v-if="manage" size="sm" variant="outline" :aria-label="t('objectives.linkCoverage')" :aria-expanded="adding" data-testid="coverage-add" @click="adding = !adding">
+        <Plus aria-hidden="true" />{{ t('common.add') }}
       </Button>
     </div>
     <div v-if="manage && adding" class="flex flex-col gap-2 border-b bg-muted/40 px-4 py-3 text-sm">
@@ -49,15 +49,15 @@ const unlink = change((id: string) => unlinkObjective(props.objective.id, 'proje
       <Alert v-if="projectsError" variant="destructive" role="alert">
         <AlertDescription>{{ errorMessage(projectsError) }}</AlertDescription>
       </Alert>
-      <form class="flex flex-col gap-2 sm:flex-row" data-testid="coverage-form" @submit.prevent="link.mutate()">
-        <Input v-model="search" type="search" class="bg-background sm:w-52" :placeholder="t('objectives.findProject')" :aria-label="t('objectives.findProject')" />
-        <NativeSelect v-model="chosen" class="bg-background sm:flex-1" :aria-label="t('objectives.chooseLink')" required>
+      <form class="flex flex-col gap-2" data-testid="coverage-form" @submit.prevent="link.mutate()">
+        <Input v-model="search" type="search" class="bg-background" :placeholder="t('objectives.findProject')" :aria-label="t('objectives.findProject')" />
+        <NativeSelect v-model="chosen" class="bg-background" :aria-label="t('objectives.chooseLink')" required>
           <option value="" disabled>{{ t('objectives.chooseLink') }}</option>
           <option v-for="p in options" :key="p.id" :value="p.id">
             {{ t(p.is_program ? 'objectives.program' : 'objectives.project') }} · {{ p.identifier }} · {{ p.name }}
           </option>
         </NativeSelect>
-        <Button type="submit" size="sm" class="h-8" :disabled="!chosen || link.isPending.value">{{ t('objectives.linkProject') }}</Button>
+        <Button type="submit" size="sm" class="self-start" :disabled="!chosen || link.isPending.value">{{ t('objectives.linkProject') }}</Button>
       </form>
       <p v-if="projects && !options.length" class="text-muted-foreground">{{ t('objectives.noMatches') }}</p>
     </div>

@@ -1092,7 +1092,6 @@
     "period": "Periodo",
     "mine": "Soy responsable",
     "searchTitle": "Buscar por título",
-    "overlaps": "Periodo que coincide con",
     "clear": "Quitar filtros",
     "all": "Todos",
     "noneYet": "Todavía no hay objetivos.",
@@ -1106,7 +1105,6 @@
     },
     "backToList": "Objetivos",
     "description": "Descripción",
-    "details": "Datos",
     "noKrYet": "Un objetivo se mide con sus resultados clave. Añade al menos uno para poder activarlo.",
     "noKrRead": "Este objetivo todavía no tiene resultados clave.",
     "editKr": "Editar {title}",
@@ -1123,7 +1121,18 @@
     "addObserver": "Añadir observador",
     "findPerson": "Buscar persona",
     "removeObserver": "Quitar a {name}",
-    "noVisibleMilestones": "Ningún hito que puedas ver."
+    "noVisibleMilestones": "Ningún hito que puedas ver.",
+    "groups": {
+      "activo": "En marcha",
+      "borrador": "Borradores",
+      "cerrado": "Cerrados",
+      "cancelado": "Cancelados"
+    },
+    "filters": "Filtros",
+    "target": "Meta {value}",
+    "start": "Inicio {value}",
+    "overlapFrom": "Periodo desde",
+    "overlapTo": "Periodo hasta"
   },
   "page": {
     "placeholder": "Escribe o pulsa / para insertar un bloque",

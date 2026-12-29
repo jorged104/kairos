@@ -23,6 +23,19 @@ export function pace(o: { status: ObjectiveStatus; progress: number; period_star
   return { elapsed: gone, behind: Math.max(0, gone - o.progress) }
 }
 
+/** Colour only when it means something: green keeps up or done, amber falls behind. */
+export type Tone = 'good' | 'behind' | 'plain'
+export function tone(o: Parameters<typeof pace>[0], day = today()): Tone {
+  const now = pace(o, day)
+  if (now) return now.behind ? 'behind' : 'good'
+  return o.status === 'cerrado' && o.progress === 100 ? 'good' : 'plain'
+}
+export const TONES: Record<Tone, { stroke: string; text: string; soft: string }> = {
+  good: { stroke: 'stroke-green-600 dark:stroke-green-500', text: 'text-green-700 dark:text-green-300', soft: 'bg-green-50 dark:bg-green-950/40' },
+  behind: { stroke: 'stroke-amber-500 dark:stroke-amber-400', text: 'text-amber-700 dark:text-amber-300', soft: 'bg-amber-50 dark:bg-amber-950/40' },
+  plain: { stroke: 'stroke-primary', text: 'text-muted-foreground', soft: 'bg-muted/60' },
+}
+
 export const formatDay = (day: string, locale: string) =>
   new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(utc(day))
 

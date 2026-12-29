@@ -13,11 +13,13 @@ import { useErrorMessage } from '@/composables/useErrorMessage'
 import CoverageSection from '@/features/objectives/CoverageSection.vue'
 import KeyResultForm from '@/features/objectives/KeyResultForm.vue'
 import KeyResultItem from '@/features/objectives/KeyResultItem.vue'
+import KeyResultPips from '@/features/objectives/KeyResultPips.vue'
 import MilestonesSection from '@/features/objectives/MilestonesSection.vue'
 import ObjectiveEditForm from '@/features/objectives/ObjectiveEditForm.vue'
 import ObserversCard from '@/features/objectives/ObserversCard.vue'
-import { formatPeriod } from '@/features/objectives/pace'
-import PaceBar from '@/features/objectives/PaceBar.vue'
+import { formatPeriod, tone, TONES } from '@/features/objectives/pace'
+import PaceDial from '@/features/objectives/PaceDial.vue'
+import PaceState from '@/features/objectives/PaceState.vue'
 import { useObjectiveChange } from '@/features/objectives/useObjectiveChange'
 import RichTextView from '@/features/richtext/RichTextView.vue'
 import AvatarStack from '@/features/work/AvatarStack.vue'
@@ -79,22 +81,49 @@ const krDone = computed(() => objective.value?.key_results.filter((k) => k.progr
       <AlertDescription>{{ errorMessage(loadError) }}</AlertDescription>
     </Alert>
     <template v-if="objective && !loadError">
-      <header class="flex flex-wrap items-start justify-between gap-3">
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <h1 class="font-heading text-2xl font-semibold break-words">{{ objective.title }}</h1>
-          <Badge :variant="objectiveVariant[objective.status]">{{ t(`objectives.statuses.${objective.status}`) }}</Badge>
-        </div>
-        <div v-if="objective.can.status && !editing" class="flex flex-wrap gap-2">
-          <Button v-if="manage" variant="outline" data-testid="objective-edit-open" @click="editing = true"><Pencil aria-hidden="true" />{{ t('objectives.edit') }}</Button>
-          <Button
-            v-for="a in actions"
-            :key="a"
-            :variant="a === 'cancel' ? 'ghost' : a === 'activate' ? 'default' : 'outline'"
-            :disabled="status.isPending.value || (a === 'activate' && !objective.key_results.length)"
-            @click="status.mutate(a)"
-          >
-            {{ t(`objectives.actions.${a}`) }}
-          </Button>
+      <!-- What it is and how it goes, before anything else. -->
+      <header class="overflow-hidden rounded-2xl border bg-background" data-testid="objective-hero">
+        <div class="grid md:grid-cols-[17rem_minmax(0,1fr)]">
+          <div class="flex flex-col items-center justify-center gap-4 p-6 text-center" :class="TONES[tone(objective)].soft">
+            <PaceDial :objective="objective" size="lg" />
+            <PaceState :objective="objective" stacked />
+          </div>
+          <div class="flex min-w-0 flex-col gap-4 p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <Badge :variant="objectiveVariant[objective.status]">{{ t(`objectives.statuses.${objective.status}`) }}</Badge>
+              <div v-if="objective.can.status && !editing" class="flex flex-wrap gap-1">
+                <Button v-if="manage" size="sm" variant="outline" data-testid="objective-edit-open" @click="editing = true"><Pencil aria-hidden="true" />{{ t('objectives.edit') }}</Button>
+                <Button
+                  v-for="a in actions"
+                  :key="a"
+                  size="sm"
+                  :variant="a === 'cancel' ? 'ghost' : a === 'activate' ? 'default' : 'outline'"
+                  :disabled="status.isPending.value || (a === 'activate' && !objective.key_results.length)"
+                  @click="status.mutate(a)"
+                >
+                  {{ t(`objectives.actions.${a}`) }}
+                </Button>
+              </div>
+            </div>
+            <h1 class="font-heading text-2xl leading-tight font-semibold tracking-tight text-balance break-words sm:text-3xl">{{ objective.title }}</h1>
+            <RichTextView v-if="!editing" :doc="objective.description" class="max-w-prose text-muted-foreground" />
+            <dl class="mt-auto flex flex-wrap gap-x-10 gap-y-3 border-t pt-4 text-sm">
+              <div>
+                <dt class="text-xs text-muted-foreground">{{ t('objectives.owner') }}</dt>
+                <dd class="mt-1 flex h-6 items-center"><AvatarStack :people="[objective.owner]" /></dd>
+              </div>
+              <div>
+                <dt class="text-xs text-muted-foreground">{{ t('objectives.period') }}</dt>
+                <dd class="mt-1 flex h-6 items-center">{{ formatPeriod(objective.period_start, objective.period_end, locale) }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-muted-foreground">{{ t('objectives.scope') }}</dt>
+                <dd class="mt-1 flex min-h-6 items-center">
+                  {{ [t(`objectives.scopes.${objective.scope}`), objective.scope_team?.name || objective.scope_project?.name].filter(Boolean).join(' · ') }}
+                </dd>
+              </div>
+            </dl>
+          </div>
         </div>
       </header>
 
@@ -107,59 +136,29 @@ const krDone = computed(() => objective.value?.key_results.filter((k) => k.progr
 
       <ObjectiveEditForm v-if="manage && editing" :key="objective.id" v-model:error="error" :objective="objective" @done="reset" />
 
-      <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_1fr]">
-        <!-- On small screens how it goes comes before the detail. -->
-        <aside class="flex flex-col gap-5 lg:order-2">
-          <section class="flex flex-col gap-4 rounded-xl border bg-background p-4" :aria-label="t('objectives.details')">
-            <PaceBar :objective="objective" large />
-            <dl class="flex flex-col gap-3 border-t pt-4 text-sm">
-              <div>
-                <dt class="text-xs text-muted-foreground">{{ t('objectives.owner') }}</dt>
-                <dd class="mt-1"><AvatarStack :people="[objective.owner]" /></dd>
-              </div>
-              <div>
-                <dt class="text-xs text-muted-foreground">{{ t('objectives.period') }}</dt>
-                <dd class="mt-0.5">{{ formatPeriod(objective.period_start, objective.period_end, locale) }}</dd>
-              </div>
-              <div>
-                <dt class="text-xs text-muted-foreground">{{ t('objectives.scope') }}</dt>
-                <dd class="mt-0.5">
-                  {{ [t(`objectives.scopes.${objective.scope}`), objective.scope_team?.name || objective.scope_project?.name].filter(Boolean).join(' · ') }}
-                </dd>
-              </div>
-            </dl>
-          </section>
-        </aside>
-
-        <div class="flex min-w-0 flex-col gap-5 lg:order-1 lg:row-span-2">
-          <RichTextView v-if="!editing" :doc="objective.description" />
-
-          <section class="rounded-xl border bg-background" :aria-label="t('objectives.keyResults')">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-              <div>
-                <h2 class="font-medium">{{ t('objectives.keyResults') }}</h2>
-                <p v-if="objective.key_results.length" class="text-xs text-muted-foreground">
-                  {{ t('objectives.krDone', { done: krDone, total: objective.key_results.length }, objective.key_results.length) }}
-                </p>
-              </div>
-              <Button v-if="manage && !addingKr" size="sm" variant="outline" data-testid="kr-add" @click="addingKr = true"><Plus aria-hidden="true" />{{ t('objectives.addKeyResult') }}</Button>
-            </div>
-            <div v-if="manage && addingKr" class="border-b p-4">
-              <KeyResultForm v-model:error="error" :objective-id="objective.id" @done="reset" />
-            </div>
-            <ul class="divide-y">
-              <KeyResultItem v-for="k in objective.key_results" :key="k.id" v-model:error="error" :objective="objective" :key-result="k" />
-              <li v-if="!objective.key_results.length" class="px-4 py-6 text-center text-sm text-muted-foreground">
-                {{ manage ? t('objectives.noKrYet') : t('objectives.noKrRead') }}
-              </li>
-            </ul>
-          </section>
-
-          <CoverageSection :key="objective.id" v-model:error="error" :objective="objective" />
-          <MilestonesSection :key="objective.id" v-model:error="error" :objective="objective" />
+      <section class="rounded-xl border bg-background" :aria-label="t('objectives.keyResults')">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
+          <div>
+            <h2 class="font-medium">{{ t('objectives.keyResults') }}</h2>
+            <KeyResultPips v-if="objective.key_results.length" class="mt-1 text-xs text-muted-foreground" :done="krDone" :total="objective.key_results.length" />
+          </div>
+          <Button v-if="manage && !addingKr" size="sm" variant="outline" data-testid="kr-add" @click="addingKr = true"><Plus aria-hidden="true" />{{ t('objectives.addKeyResult') }}</Button>
         </div>
+        <div v-if="manage && addingKr" class="border-b p-5">
+          <KeyResultForm v-model:error="error" :objective-id="objective.id" @done="reset" />
+        </div>
+        <ul class="divide-y">
+          <KeyResultItem v-for="k in objective.key_results" :key="k.id" v-model:error="error" :objective="objective" :key-result="k" />
+          <li v-if="!objective.key_results.length" class="px-4 py-8 text-center text-sm text-muted-foreground">
+            {{ manage ? t('objectives.noKrYet') : t('objectives.noKrRead') }}
+          </li>
+        </ul>
+      </section>
 
-        <ObserversCard :key="objective.id" v-model:error="error" :objective="objective" class="lg:order-3" />
+      <div class="grid items-start gap-5 lg:grid-cols-3">
+        <CoverageSection :key="objective.id" v-model:error="error" :objective="objective" />
+        <MilestonesSection :key="objective.id" v-model:error="error" :objective="objective" />
+        <ObserversCard :key="objective.id" v-model:error="error" :objective="objective" />
       </div>
     </template>
     <p v-else-if="!loadError" class="text-sm text-muted-foreground">{{ t('common.loading') }}</p>

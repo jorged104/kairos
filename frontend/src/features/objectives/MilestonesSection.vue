@@ -41,22 +41,22 @@ const unlink = change((id: string) => unlinkObjective(props.objective.id, 'miles
 
 <template>
   <section class="rounded-xl border bg-background" :aria-label="t('objectives.milestones')">
-    <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+    <div class="flex min-h-13 flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
       <h2 class="font-medium">{{ t('objectives.milestones') }}</h2>
-      <Button v-if="manage" size="sm" variant="outline" :aria-expanded="adding" @click="adding = !adding">
-        <Plus aria-hidden="true" />{{ t('objectives.linkMilestone') }}
+      <Button v-if="manage" size="sm" variant="outline" :aria-label="t('objectives.linkMilestone')" :aria-expanded="adding" @click="adding = !adding">
+        <Plus aria-hidden="true" />{{ t('common.add') }}
       </Button>
     </div>
-    <form v-if="manage && adding" class="flex flex-col gap-2 border-b bg-muted/40 px-4 py-3 text-sm sm:flex-row" @submit.prevent="link.mutate()">
-      <NativeSelect v-model="project" class="bg-background sm:flex-1" :aria-label="t('objectives.project')">
+    <form v-if="manage && adding" class="flex flex-col gap-2 border-b bg-muted/40 px-4 py-3 text-sm" @submit.prevent="link.mutate()">
+      <NativeSelect v-model="project" class="bg-background" :aria-label="t('objectives.project')">
         <option value="">{{ t('objectives.chooseProject') }}</option>
         <option v-for="p in projects ?? []" :key="p.id" :value="p.id">{{ p.identifier }} · {{ p.name }}</option>
       </NativeSelect>
-      <NativeSelect v-model="milestone" class="bg-background sm:flex-1" :aria-label="t('objectives.chooseMilestone')" :disabled="!project" required>
+      <NativeSelect v-model="milestone" class="bg-background" :aria-label="t('objectives.chooseMilestone')" :disabled="!project" required>
         <option value="" disabled>{{ t('objectives.chooseMilestone') }}</option>
         <option v-for="m in options" :key="m.id" :value="m.id">{{ m.name }}</option>
       </NativeSelect>
-      <Button type="submit" size="sm" class="h-8" :disabled="!milestone || link.isPending.value">{{ t('objectives.linkProject') }}</Button>
+      <Button type="submit" size="sm" class="self-start" :disabled="!milestone || link.isPending.value">{{ t('objectives.linkProject') }}</Button>
     </form>
     <ul class="divide-y text-sm">
       <li v-for="m in objective.milestones" :key="m.id" class="flex min-h-11 items-center gap-2 px-4 py-2" data-testid="objective-milestone">

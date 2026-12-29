@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { refDebounced } from '@vueuse/core'
-import { Plus, Target } from '@lucide/vue'
+import { Plus, SlidersHorizontal, Target } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -17,7 +17,8 @@ import { useAuthStore } from '@/stores/auth'
 import { OBJECTIVE_SCOPES, type ObjectiveStatus } from '@/types/work'
 
 // Objectives the user sees, by status (spec 026, RF-15 to RF-20).
-const TABS: ('' | ObjectiveStatus)[] = ['', 'activo', 'borrador', 'cerrado', 'cancelado']
+const OBJECTIVE_ORDER: ObjectiveStatus[] = ['activo', 'borrador', 'cerrado', 'cancelado']
+const TABS = ['' as const, ...OBJECTIVE_ORDER]
 const { t } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
@@ -51,6 +52,13 @@ const count = (s: '' | ObjectiveStatus) => {
   if (!c) return 0
   return s ? c[s] : Object.values(c).reduce((a, b) => a + b, 0)
 }
+const more = ref(false)
+// How many of the folded filters are on.
+const folded = computed(() => [filters.value.scope, filters.value.from, filters.value.to].filter(Boolean).length)
+// The API sorts by status, so each group is a run of the page.
+const groups = computed(() =>
+  OBJECTIVE_ORDER.map((s) => ({ status: s, items: (data.value?.items ?? []).filter((o) => o.status === s) })).filter((g) => g.items.length),
+)
 const filtered = computed(() => Object.values(criteria.value).some(Boolean))
 function clear() {
   filters.value = blank()
@@ -59,7 +67,7 @@ function clear() {
 </script>
 
 <template>
-  <div class="flex flex-col gap-5">
+  <div class="flex flex-col gap-6">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 class="font-heading text-xl font-semibold">{{ t('objectives.title') }}</h1>
@@ -89,20 +97,24 @@ function clear() {
         </button>
       </div>
       <div class="flex flex-wrap items-center gap-2 text-sm">
-        <Input v-model="filters.text" type="search" class="w-full sm:w-60" :placeholder="t('objectives.searchTitle')" :aria-label="t('objectives.searchTitle')" />
-        <NativeSelect v-model="filters.scope" class="w-full sm:w-44" :aria-label="t('objectives.scope')">
-          <option value="">{{ t('objectives.anyScope') }}</option>
-          <option v-for="s in OBJECTIVE_SCOPES" :key="s" :value="s">{{ t(`objectives.scopes.${s}`) }}</option>
-        </NativeSelect>
-        <div class="flex w-full items-center gap-2 sm:w-auto" role="group" :aria-label="t('objectives.overlaps')">
-          <Input v-model="filters.from" type="date" class="min-w-0 sm:w-36" :aria-label="t('objectives.periodStart')" />
-          <span class="text-muted-foreground" aria-hidden="true">–</span>
-          <Input v-model="filters.to" type="date" class="min-w-0 sm:w-36" :aria-label="t('objectives.periodEnd')" />
-        </div>
-        <label class="flex h-8 items-center gap-2 px-1">
+        <Input v-model="filters.text" type="search" class="w-full bg-background sm:w-72" :placeholder="t('objectives.searchTitle')" :aria-label="t('objectives.searchTitle')" />
+        <Button variant="outline" :aria-expanded="more" data-testid="objective-filters" @click="more = !more">
+          <SlidersHorizontal aria-hidden="true" />{{ t('objectives.filters') }}<span v-if="folded" class="tabular-nums">({{ folded }})</span>
+        </Button>
+        <label class="flex h-8 cursor-pointer items-center gap-2 px-2">
           <input v-model="filters.mine" type="checkbox" class="size-4 accent-primary" />{{ t('objectives.mine') }}
         </label>
         <Button v-if="filtered" variant="ghost" size="sm" @click="clear">{{ t('objectives.clear') }}</Button>
+      </div>
+      <div v-if="more" class="grid gap-3 rounded-xl border bg-background p-4 text-sm sm:grid-cols-3">
+        <label class="flex flex-col gap-1.5">{{ t('objectives.scope') }}
+          <NativeSelect v-model="filters.scope">
+            <option value="">{{ t('objectives.anyScope') }}</option>
+            <option v-for="s in OBJECTIVE_SCOPES" :key="s" :value="s">{{ t(`objectives.scopes.${s}`) }}</option>
+          </NativeSelect>
+        </label>
+        <label class="flex flex-col gap-1.5">{{ t('objectives.overlapFrom') }}<Input v-model="filters.from" type="date" /></label>
+        <label class="flex flex-col gap-1.5">{{ t('objectives.overlapTo') }}<Input v-model="filters.to" type="date" /></label>
       </div>
     </div>
 
@@ -111,10 +123,13 @@ function clear() {
     </Alert>
 
     <template v-if="data">
-      <ul v-if="data.items.length" class="divide-y overflow-hidden rounded-xl border bg-background">
-        <ObjectiveRow v-for="o in data.items" :key="o.id" :objective="o" />
-      </ul>
-      <div v-else class="flex flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-12 text-center text-sm text-muted-foreground" data-testid="objectives-empty">
+      <section v-for="g in groups" :key="g.status" class="flex flex-col gap-3" :aria-label="t(`objectives.groups.${g.status}`)">
+        <h2 v-if="!status" class="text-sm font-medium">{{ t(`objectives.groups.${g.status}`) }}</h2>
+        <ul :class="g.status === 'activo' ? 'grid gap-4 lg:grid-cols-2' : 'divide-y rounded-xl border bg-background'">
+          <ObjectiveRow v-for="o in g.items" :key="o.id" :objective="o" />
+        </ul>
+      </section>
+      <div v-if="!data.items.length" class="flex flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-12 text-center text-sm text-muted-foreground" data-testid="objectives-empty">
         <Target class="size-6" aria-hidden="true" />
         {{ filtered ? t('objectives.noneFound') : t('objectives.noneYet') }}
         <Button v-if="filtered" size="sm" variant="outline" @click="clear">{{ t('objectives.clear') }}</Button>
