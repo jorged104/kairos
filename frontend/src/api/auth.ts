@@ -9,7 +9,7 @@ export const login = (email: string, password: string) =>
   api<Me>('/api/auth/login', { method: 'POST', body: { email, password } })
 
 export const register = (name: string, email: string, password: string) =>
-  api<Me>('/api/auth/register', { method: 'POST', body: { name, email, password } })
+  api<Me | { confirm_by_mail: true }>('/api/auth/register', { method: 'POST', body: { name, email, password } })
 
 export const logout = () => api<{ redirect_url: string }>('/api/auth/logout', { method: 'POST' })
 

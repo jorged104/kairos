@@ -77,6 +77,7 @@ Caddy pide el certificado a Let's Encrypt la primera vez; los puertos 80 y 443 d
 Si usas otro proxy, comprueba que:
 - reenvía todo el tráfico de tu dominio a `127.0.0.1:8081`;
 - admite WebSocket en `/ws`;
+- deja pasar peticiones de hasta 11 MB, para los archivos adjuntos (en nginx, `client_max_body_size 11m`);
 - envía `X-Forwarded-For` y `X-Forwarded-Proto`;
 - **no guarda en sus logs las rutas `/api/mcp/`**, porque contienen el secreto de cada conexión de IA (con Caddy no hay log de accesos salvo que lo actives).
 
@@ -84,10 +85,13 @@ Si usas otro proxy, comprueba que:
 
 1. Abre `https://kairos.example.com`.
 2. Según el modo:
-   - **`local` o `both`**: regístrate con el correo de `BOOTSTRAP_ADMIN_EMAIL`;
+   - **`local` o `both`**: pide en el servidor el enlace para poner la contraseña de `BOOTSTRAP_ADMIN_EMAIL`, ábrelo (vale 1 hora) y entra con ese correo:
+     ```bash
+     kairos exec api /api admin-link
+     ```
    - **`oidc`**: entra con el SSO usando ese mismo correo.
    Esa cuenta queda como administradora.
-3. En **Sistema → Acceso**, desactiva el registro libre si no lo quieres abierto. Desde entonces, las cuentas nuevas las crea un administrador en **Usuarios**.
+3. En **Sistema → Acceso**, activa el registro libre solo si quieres que cualquiera se cree una cuenta; configura antes el correo para que Kairos compruebe las direcciones. Sin él, las cuentas nuevas las crea un administrador en **Usuarios**.
 4. En **Sistema → Correo**, configura el SMTP y pulsa «Enviar correo de prueba». Sin correo, las invitaciones funcionan igual: Kairos te muestra el enlace para que lo copies.
 5. Si quieres informes con IA, en **Sistema → Informes con IA** indica el servicio (dirección base, modelo y clave) y pulsa «Probar conexión». El servidor tiene que poder salir hacia ese servicio. Los datos que la IA consulta se envían a él: elige uno en el que tu organización confíe.
 6. Revisa el resto de pestañas de **Sistema** (SSO, almacenamiento de archivos, apariencia). Lo que se guarda ahí tiene prioridad sobre las variables de entorno.
@@ -137,4 +141,5 @@ Guarda las copias también fuera del servidor, junto con `/etc/kairos/kairos.env
 | Errores 500 tras actualizar | No se aplicaron las migraciones: `kairos run --rm migrate` |
 | No llega el tiempo real (notificaciones, cambios de otros) | El proxy no deja pasar WebSocket en `/ws` |
 | «El agente de informes no está disponible» | `kairos ps` muestra si `agent` está en marcha; `kairos logs agent` dice por qué falla |
+| Se perdió el acceso del administrador inicial | `kairos exec api /api admin-link` da un enlace nuevo para poner su contraseña |
 | El SSO falla al volver del proveedor | La URL de retorno registrada en el IdP debe ser `<PUBLIC_URL>/api/auth/oidc/callback` |

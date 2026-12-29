@@ -163,9 +163,13 @@ func TestRegisterDisabled(t *testing.T) {
 }
 
 func TestBootstrapAdminOnRegister(t *testing.T) {
-	env := New(t, func(c *config.Config) { c.Auth.BootstrapAdminEmail = "boss@x.com" })
+	// Only on the machine of who installs it (spec 027, RF-9).
+	const local = "http://localhost:5173"
+	env := New(t, func(c *config.Config) { c.Auth.BootstrapAdminEmail, c.Auth.PublicURL = "boss@x.com", local })
 	var me auth.MeResponse
-	register(env.Client(), "Boss", "Boss@x.com", pw).Expect(t, http.StatusOK).JSON(t, &me)
+	boss := env.Client()
+	boss.Origin = local
+	register(boss, "Boss", "Boss@x.com", pw).Expect(t, http.StatusOK).JSON(t, &me)
 	if !hasRole(me, "admin", "manual") {
 		t.Fatalf("bootstrap user roles = %+v", me.Roles)
 	}
@@ -188,8 +192,9 @@ func TestBootstrapAdminOnLoginWhenNoActiveAdmin(t *testing.T) {
 func TestBootstrapIgnoredWhenAnActiveAdminExists(t *testing.T) {
 	env := New(t, func(c *config.Config) { c.Auth.BootstrapAdminEmail = "boss@x.com" })
 	env.CreateUser(UserSpec{Email: "admin@x.com", Roles: []string{"admin"}})
+	env.CreateUser(UserSpec{Email: "boss@x.com", Roles: []string{"member"}, Password: pw})
 	var me auth.MeResponse
-	register(env.Client(), "Boss", "boss@x.com", pw).Expect(t, http.StatusOK).JSON(t, &me)
+	login(env.Client(), "boss@x.com", pw).Expect(t, http.StatusOK).JSON(t, &me)
 	if hasRole(me, "admin", "manual") {
 		t.Fatal("bootstrap applied with an active admin (RF-56)")
 	}

@@ -35,6 +35,11 @@ UPDATE user_tokens SET used_at = now() WHERE id = $1;
 SELECT count(*) FROM user_tokens
 WHERE user_id = $1 AND purpose = 'reset' AND created_by IS NULL AND created_at > sqlc.arg(since)::timestamptz;
 
+-- name: CountRecentRegistrations :one
+-- Links a person got by registering in the last hour (spec 027, RF-7).
+SELECT count(*) FROM user_tokens
+WHERE user_id = $1 AND purpose = 'invite' AND created_by IS NULL AND created_at > sqlc.arg(since)::timestamptz;
+
 -- name: PendingInvitation :one
 -- The latest invitation of a person without a password: pending or expired (RF-19).
 SELECT t.expires_at FROM user_tokens t
