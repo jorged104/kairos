@@ -56,8 +56,8 @@ nano preview.env
 ```
 Rellena `PREVIEW_HOST`, `POSTGRES_PASSWORD`, los dos valores de Traefik y la autenticación
 (spec 003): `AUTH_MODE`, un `SESSION_SECRET` propio (`openssl rand -base64 48`) y
-`BOOTSTRAP_ADMIN_EMAIL` con tu email para ser administrador al registrarte o entrar por primera
-vez. Con `AUTH_MODE=oidc` o `both`, añade también los datos `OIDC_*` del IdP y registra en él
+`BOOTSTRAP_ADMIN_EMAIL` con tu email para ser administrador al entrar por primera vez; con
+contraseña, pide el enlace para ponerla con `/api admin-link` dentro del contenedor `api`. Con `AUTH_MODE=oidc` o `both`, añade también los datos `OIDC_*` del IdP y registra en él
 `https://<PREVIEW_HOST>/api/auth/oidc/callback` como URL de retorno. Para averiguarlos:
 - **Red de Traefik:** `docker inspect <contenedor-traefik> -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}'`
 - **Entrypoint:** es el nombre que usa tu configuración de Traefik para el puerto al que llega el túnel. Por ejemplo, `--entrypoints.web.address=:80` → `web`. Usa el mismo que tienen las labels de Home Assistant.

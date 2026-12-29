@@ -22,8 +22,8 @@ Algunas variables (marcadas con **①** abajo) **solo cuentan la primera vez que
 
 | Variable | Por defecto | Qué es |
 |---|---|---|
-| `BOOTSTRAP_ADMIN_EMAIL` | — | Quien se registre o entre con este correo pasa a ser administrador mientras no haya ningún otro administrador activo. Con `AUTH_MODE=oidc` es también la única cuenta que puede entrar con contraseña, como acceso de emergencia si el SSO falla |
-| `REGISTRATION_ENABLED` ① | `false` | Permite que cualquiera se cree una cuenta desde la pantalla de login |
+| `BOOTSTRAP_ADMIN_EMAIL` | — | Correo del administrador inicial. Su cuenta se crea desde el servidor con `admin-link` ([primer acceso](instalacion-servidor.md#5-primer-acceso)) y es administradora al entrar, mientras no haya otro administrador activo. En `localhost` basta con registrarse con él. Con `AUTH_MODE=oidc` es también la única cuenta que puede entrar con contraseña, como acceso de emergencia si el SSO falla |
+| `REGISTRATION_ENABLED` ① | `false` | Permite que cualquiera se cree una cuenta desde la pantalla de login, con un máximo de 10 por hora e IP. Con el correo configurado, Kairos comprueba antes la dirección |
 | `DEFAULT_ROLE` ① | `member` | Rol de las cuentas nuevas: `admin`, `lead`, `member` o `viewer`. Vacío = rechazar a quien no tenga rol |
 | `COOKIE_SECURE` | `true` | La cookie de sesión solo viaja por HTTPS. Pon `false` únicamente en desarrollo sobre `http://localhost` |
 | `TRUST_PROXY` | `false` | Toma la IP del cliente de las cabeceras del proxy (para el límite de intentos de login). `true` detrás del nginx de `web` |
