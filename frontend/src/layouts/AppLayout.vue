@@ -60,7 +60,8 @@ const work = computed(() =>
       // Spec 021, RF-19.
       { to: '/my-team', label: t('nav.myTeam'), icon: UsersRound, perm: ['dashboard:others:all', 'dashboard:others:team'] },
       { to: '/ranking', label: t('nav.ranking'), icon: Trophy },
-      ...(features.objectives ? [{ to: '/objectives', label: t('nav.objectives'), icon: Target, perm: 'work:read' }] : []),
+      // Spec 026, RF-5: only for who sees some objective.
+      ...(features.objectives && auth.me?.sees_objectives ? [{ to: '/objectives', label: t('nav.objectives'), icon: Target }] : []),
     ] as Link[]
   ).filter(allowed),
 )

@@ -8,6 +8,8 @@ declare module 'vue-router' {
   interface RouteMeta {
     public?: boolean
     permissions?: Permission[]
+    /** Only for who sees some objective (spec 026, RF-5). */
+    objectives?: boolean
     /** The page can take the whole window, without the navigation (spec 005, RF-40). */
     fullWidth?: boolean
   }
@@ -107,7 +109,8 @@ export const routes = [
       },
       ...(features.objectives
         ? [
-            { path: 'objectives', name: 'objectives', meta: { permissions: ['work:read'] as Permission[] }, component: () => import('@/pages/ObjectivesPage.vue') },
+            // Spec 026: the list needs some objective to see; the API answers for each one.
+            { path: 'objectives', name: 'objectives', meta: { objectives: true }, component: () => import('@/pages/ObjectivesPage.vue') },
             { path: 'objectives/:id', name: 'objective', meta: { permissions: ['work:read'] as Permission[] }, component: () => import('@/pages/ObjectivePage.vue'), props: true },
           ]
         : []),
@@ -133,6 +136,7 @@ export async function authGuard(to: RouteLocationNormalized) {
     return auth.me && to.name === 'login' ? safeRedirect(to.query.redirect) : true
   }
   if (!auth.me) return { name: 'login', query: { redirect: to.fullPath } }
+  if (to.meta.objectives && !auth.me.sees_objectives) return { name: 'status' }
   if (to.meta.permissions && !auth.can(...to.meta.permissions)) return { name: 'status' }
   return true
 }

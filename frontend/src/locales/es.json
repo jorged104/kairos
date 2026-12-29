@@ -414,7 +414,8 @@
     "ai_rejected": "El servicio de IA rechazó la petición.",
     "ai_error": "La IA no pudo terminar el informe.",
     "ai_empty": "La IA no generó contenido.",
-    "cancelled": "Generación cancelada."
+    "cancelled": "Generación cancelada.",
+    "invalid_observer": "El observador debe ser una persona activa."
   },
   "richtext": {
     "bold": "Negrita",
@@ -1044,7 +1045,6 @@
       "cancelado": "Cancelado"
     },
     "status": "Estado",
-    "anyStatus": "Cualquier estado",
     "anyScope": "Cualquier alcance",
     "project": "Proyecto",
     "chooseProject": "Elige un proyecto",
@@ -1054,7 +1054,7 @@
     "actions": {
       "activate": "Activar",
       "close": "Cerrar",
-      "cancel": "Cancelar",
+      "cancel": "Cancelar objetivo",
       "reopen": "Reabrir"
     },
     "keyResults": "Resultados clave",
@@ -1072,7 +1072,6 @@
     "targetValue": "Meta",
     "addKeyResult": "Añadir resultado clave",
     "milestones": "Hitos que contribuyen",
-    "projects": "Proyectos",
     "linkProject": "Vincular",
     "coverage": "Programas y proyectos",
     "program": "Programa",
@@ -1085,7 +1084,46 @@
     "edit": "Editar objetivo",
     "linkMilestone": "Ligar hito",
     "chooseMilestone": "Elige un hito",
-    "linkWorkItem": "Ligar tarea"
+    "linkWorkItem": "Ligar tarea",
+    "subtitle": "Qué queremos lograr y cómo vamos.",
+    "owner": "Responsable",
+    "ownerMe": "Yo",
+    "team": "Equipo",
+    "period": "Periodo",
+    "mine": "Soy responsable",
+    "searchTitle": "Buscar por título",
+    "overlaps": "Periodo que coincide con",
+    "clear": "Quitar filtros",
+    "all": "Todos",
+    "noneYet": "Todavía no hay objetivos.",
+    "noneFound": "Ningún objetivo cumple esos filtros.",
+    "krDone": "{done} de {total} resultado clave cumplido | {done} de {total} resultados clave cumplidos",
+    "noKr": "Sin resultados clave",
+    "pace": {
+      "elapsed": "{percent} % del periodo",
+      "onPace": "Al ritmo",
+      "behind": "{count} punto por detrás | {count} puntos por detrás"
+    },
+    "backToList": "Objetivos",
+    "description": "Descripción",
+    "details": "Datos",
+    "noKrYet": "Un objetivo se mide con sus resultados clave. Añade al menos uno para poder activarlo.",
+    "noKrRead": "Este objetivo todavía no tiene resultados clave.",
+    "editKr": "Editar {title}",
+    "removeKr": "Quitar {title}",
+    "confirmRemoveKr": "¿Quitar el resultado clave «{title}»? Se perderán sus vínculos.",
+    "linkEvidence": "Vincular trabajo",
+    "linkCoverage": "Vincular proyecto",
+    "unlinkNamed": "Desvincular {name}",
+    "noMilestones": "Ningún hito contribuye todavía.",
+    "noProjects": "Ningún proyecto vinculado todavía.",
+    "observers": "Observadores",
+    "observersHint": "Ven este objetivo, pero no pueden editarlo. Los administradores, Dirección y los líderes ya lo ven.",
+    "noObservers": "Nadie designado.",
+    "addObserver": "Añadir observador",
+    "findPerson": "Buscar persona",
+    "removeObserver": "Quitar a {name}",
+    "noVisibleMilestones": "Ningún hito que puedas ver."
   },
   "page": {
     "placeholder": "Escribe o pulsa / para insertar un bloque",

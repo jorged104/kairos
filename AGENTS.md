@@ -120,6 +120,7 @@ Cada miembro tiene **XP** y **Monedas**. Completar una tarea genera XP (y opcion
 │   │   ├── features/          # un directorio por dominio
 │   │   │   ├── catalog/       # administración del catálogo de trabajo
 │   │   │   ├── projects/      # pestañas de la ficha de proyecto
+│   │   │   ├── objectives/    # listado y ficha de objetivos, ritmo y observadores
 │   │   │   ├── workitems/     # árbol de work items
 │   │   │   ├── richtext/      # editor y visor TipTap
 │   │   │   ├── work/          # composables y piezas comunes de la spec 004

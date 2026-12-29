@@ -61,6 +61,7 @@ export type Permission =
   | 'workitems:write:team'
   | 'workitems:write:participant'
   | 'workitems:delete:own'
+  | 'objectives:read:all'
   | 'objectives:create:all'
   | 'objectives:create:team'
   | 'objectives:manage:all'
@@ -97,6 +98,8 @@ export interface Me {
   roles: RoleAssignment[]
   teams: TeamAssignment[]
   permissions: Permission[]
+  /** Whether there is any objective to offer (spec 026, RF-5). */
+  sees_objectives?: boolean
   /** Light, dark or as the system (spec 015, RF-48). */
   theme_mode?: ThemeMode
 }
