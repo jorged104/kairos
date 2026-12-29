@@ -157,3 +157,79 @@ func TestKeyResultsAndProgress(t *testing.T) {
 	s.lead.Post(path+"/key-results", map[string]any{"title": "X", "start_value": 0, "target_value": 1, "calc_mode": "manual"}).
 		Expect(t, http.StatusConflict, "objective_closed")
 }
+
+func TestObjectiveProgramCoverage(t *testing.T) {
+	s := newWorkSetup(t)
+	root := s.project(t, s.lead, map[string]any{"identifier": "PRG", "name": "Programa"})
+	group := s.project(t, s.lead, map[string]any{"identifier": "SUB", "name": "Subprograma", "parent_id": root.ID})
+	for _, id := range []uuid.UUID{root.ID, group.ID} {
+		s.setPortfolio(s.admin, id, s.portfolioOf(t, id).Version, true, nil).Expect(t, http.StatusOK)
+	}
+	o := s.objective(t, s.admin, map[string]any{"scope": "organizacion"})
+	path := "/api/objectives/" + o.ID.String()
+	link := func(id uuid.UUID) {
+		t.Helper()
+		s.admin.Post(path+"/projects", map[string]any{"id": id}).Expect(t, http.StatusOK)
+	}
+	unlink := func(id uuid.UUID) {
+		t.Helper()
+		s.admin.Do(http.MethodDelete, path+"/projects/"+id.String(), nil).Expect(t, http.StatusOK)
+	}
+	check := func(want int, inherited bool) {
+		t.Helper()
+		var result struct {
+			Projects []struct {
+				ID         uuid.UUID `json:"id"`
+				Identifier string    `json:"identifier"`
+				IsProgram  bool      `json:"is_program"`
+				Inherited  bool      `json:"inherited"`
+			} `json:"projects"`
+		}
+		s.admin.Get(path).Expect(t, http.StatusOK).JSON(t, &result)
+		seen := map[uuid.UUID]bool{}
+		for _, pr := range result.Projects {
+			if seen[pr.ID] || pr.IsProgram != (pr.ID == root.ID || pr.ID == group.ID) {
+				t.Fatalf("unexpected project: %+v", pr)
+			}
+			seen[pr.ID] = true
+			if pr.Identifier == "HIJ" && pr.Inherited != inherited {
+				t.Fatalf("unexpected membership: %+v", pr)
+			}
+		}
+		if len(seen) != want {
+			t.Fatalf("want %d projects, got %+v", want, result.Projects)
+		}
+	}
+	link(root.ID)
+	check(2, true)
+	child := s.project(t, s.lead, map[string]any{"identifier": "HIJ", "name": "Hijo", "parent_id": group.ID})
+	check(3, true)
+	link(group.ID)
+	hidden := s.project(t, s.admin, map[string]any{"identifier": "AJE", "name": "Ajeno", "team_id": s.other, "parent_id": group.ID})
+	var partial struct {
+		Projects []struct {
+			ID uuid.UUID `json:"id"`
+		} `json:"projects"`
+		Hidden int `json:"hidden_projects"`
+	}
+	s.lead.Get(path).Expect(t, http.StatusOK).JSON(t, &partial)
+	if partial.Hidden != 1 || len(partial.Projects) != 3 {
+		t.Fatalf("partial coverage: %+v", partial)
+	}
+	for _, pr := range partial.Projects {
+		if pr.ID == hidden.ID {
+			t.Fatal("hidden project disclosed")
+		}
+	}
+	link(child.ID)
+	check(4, false)
+	unlink(child.ID)
+	check(4, true)
+	link(child.ID)
+	unlink(root.ID)
+	check(3, false)
+	unlink(group.ID)
+	check(1, false)
+	s.member.Do(http.MethodDelete, path+"/projects/"+child.ID.String(), nil).Expect(t, http.StatusForbidden, "forbidden")
+	check(1, false)
+}
