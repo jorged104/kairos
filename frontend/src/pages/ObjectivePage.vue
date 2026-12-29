@@ -276,7 +276,10 @@ const unlinkKr = mutation((x: { kr: string; kind: 'work_item' | 'milestone'; id:
             <li v-for="p in objective.projects" :key="p.id" class="flex flex-wrap items-center gap-2" data-testid="objective-project">
               <RouterLink :to="`/projects/${p.id}`" class="hover:underline">{{ p.identifier }} · {{ p.name }}</RouterLink>
               <Badge v-if="p.is_program" variant="outline">{{ t('objectives.program') }}</Badge>
-              <span class="text-xs text-muted-foreground">{{ t(p.inherited ? 'objectives.inherited' : 'objectives.direct') }}</span>
+              <span v-if="!p.inherited" class="text-xs text-muted-foreground">{{ t('objectives.direct') }}</span>
+              <span v-if="p.inherited || p.program_keys?.length" class="text-xs text-muted-foreground">
+                {{ t('objectives.inherited') }} {{ p.program_keys?.join(', ') }}
+              </span>
               <Button v-if="manage && !p.inherited" size="sm" variant="ghost" @click="unlink.mutate({ kind: 'projects', id: p.id })">{{ t('common.remove') }}</Button>
             </li>
             <li v-if="objective.hidden_projects" class="text-muted-foreground" data-testid="objective-hidden">

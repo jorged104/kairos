@@ -34,7 +34,9 @@ determinan quién crea, edita o cambia de estado. Rige la visibilidad de la 023.
   resultados clave, sin incorporar tareas automáticamente.
 - RF-6. GET /api/projects añade is_program a cada elemento. La ficha y las
   mutaciones de objetivo añaden is_program e inherited a cada elemento de
-  projects. Se conservan las rutas POST y DELETE de vínculos de la spec 004.
+  projects. El campo opcional program_keys indica los códigos de los programas
+  vinculados que cubren esa fila y que el lector puede ver, del más próximo
+  al más general. Se conservan las rutas POST y DELETE de la spec 004.
 
 ## Requisitos no funcionales
 Sin dependencias ni migraciones. Lectura en bloque sin consultas por descendiente.

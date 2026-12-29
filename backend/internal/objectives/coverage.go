@@ -31,27 +31,34 @@ func loadCoverage(ctx context.Context, q *sqlc.Queries, p *authz.Principal, out 
 		return fmt.Errorf("leer árbol del portafolio: %w", err)
 	}
 	parents := make(map[uuid.UUID]*uuid.UUID, len(rows))
-	programs := make(map[uuid.UUID]bool)
+	programs := make(map[uuid.UUID]string)
 	for _, row := range rows {
 		parents[row.ID] = row.ParentID
 		if direct[row.ID] && row.IsProgram && row.Lifecycle != projects.LifecycleArchived {
-			programs[row.ID] = true
+			// An empty key still grants coverage, never visibility.
+			programs[row.ID] = ""
+			if p.SeesProject(authz.ProjectRef{ID: row.ID, TeamID: row.TeamID, OwnerID: row.OwnerID}) {
+				programs[row.ID] = row.Identifier
+			}
 		}
 	}
 
 	// Walk through archived intermediate nodes, as in the portfolio.
 	for _, row := range rows {
-		if !direct[row.ID] {
-			if row.Lifecycle == projects.LifecycleArchived {
-				continue
+		covered := direct[row.ID]
+		var keys []string
+		if row.Lifecycle != projects.LifecycleArchived {
+			for parent := row.ParentID; parent != nil; parent = parents[*parent] {
+				if key, ok := programs[*parent]; ok {
+					covered = true
+					if key != "" {
+						keys = append(keys, key)
+					}
+				}
 			}
-			parent := row.ParentID
-			for parent != nil && !programs[*parent] {
-				parent = parents[*parent]
-			}
-			if parent == nil {
-				continue
-			}
+		}
+		if !covered {
+			continue
 		}
 		if !p.SeesProject(authz.ProjectRef{ID: row.ID, TeamID: row.TeamID, OwnerID: row.OwnerID}) {
 			out.HiddenProjects++
@@ -59,7 +66,7 @@ func loadCoverage(ctx context.Context, q *sqlc.Queries, p *authz.Principal, out 
 		}
 		out.Projects = append(out.Projects, ProjectLink{
 			ID: row.ID, Identifier: row.Identifier, Name: row.Name, Lifecycle: row.Lifecycle,
-			IsProgram: row.IsProgram, Inherited: !direct[row.ID],
+			IsProgram: row.IsProgram, Inherited: !direct[row.ID], ProgramKeys: keys,
 		})
 	}
 	return nil

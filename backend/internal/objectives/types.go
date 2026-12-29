@@ -54,12 +54,13 @@ type KeyResult struct {
 }
 
 type ProjectLink struct {
-	IsProgram  bool      `json:"is_program"`
-	Inherited  bool      `json:"inherited"`
-	ID         uuid.UUID `json:"id"`
-	Identifier string    `json:"identifier"`
-	Name       string    `json:"name"`
-	Lifecycle  string    `json:"lifecycle"`
+	ProgramKeys []string  `json:"program_keys,omitempty"`
+	IsProgram   bool      `json:"is_program"`
+	Inherited   bool      `json:"inherited"`
+	ID          uuid.UUID `json:"id"`
+	Identifier  string    `json:"identifier"`
+	Name        string    `json:"name"`
+	Lifecycle   string    `json:"lifecycle"`
 }
 
 type MilestoneLink struct {

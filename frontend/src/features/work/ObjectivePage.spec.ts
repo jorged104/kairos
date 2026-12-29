@@ -13,7 +13,7 @@ async function render(manage: boolean) {
     id: 'o', title: 'Meta', status: 'borrador', scope: 'organizacion', owner: { name: 'Ana', id: 'a' },
     version: 3, period_start: '2026-01-01', period_end: '2026-12-31', progress: 0,
     description: { type: 'doc', content: [] }, key_results: [], milestones: [], can: { manage },
-    projects: [{ ...program, inherited: false }, { ...child, inherited: true }], hidden_projects: 1,
+    projects: [{ ...program, inherited: false }, { ...child, inherited: true, program_keys: ['PRG'] }], hidden_projects: 1,
   }
   const request = vi.fn(async (url: string, init: RequestInit) => {
     if (url.startsWith('/api/projects?')) {
@@ -44,6 +44,7 @@ describe('cobertura del objetivo', () => {
     const { wrapper, request } = await render(true)
     const rows = wrapper.findAll('[data-testid=objective-project]')
     expect(rows[0]!.find('button').exists()).toBe(true)
+    expect(rows[1]!.text()).toContain('Por programa PRG')
     expect(rows[1]!.find('button').exists()).toBe(false)
     const picker = wrapper.get('select[aria-label="Elige un programa o proyecto"]')
     expect(picker.text()).not.toContain('PRG')

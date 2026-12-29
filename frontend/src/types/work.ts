@@ -396,7 +396,7 @@ export interface Objective {
   version: number
   progress: number
   key_results: KeyResult[]
-  projects: { id: string; identifier: string; name: string; lifecycle: Lifecycle; is_program: boolean; inherited: boolean }[]
+  projects: { id: string; identifier: string; name: string; lifecycle: Lifecycle; is_program: boolean; inherited: boolean; program_keys?: string[] }[]
   /** Linked projects the user does not see (spec 023, RF-29). */
   hidden_projects?: number
   milestones: {

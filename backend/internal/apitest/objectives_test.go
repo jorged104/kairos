@@ -179,10 +179,11 @@ func TestObjectiveProgramCoverage(t *testing.T) {
 		t.Helper()
 		var result struct {
 			Projects []struct {
-				ID         uuid.UUID `json:"id"`
-				Identifier string    `json:"identifier"`
-				IsProgram  bool      `json:"is_program"`
-				Inherited  bool      `json:"inherited"`
+				ID          uuid.UUID `json:"id"`
+				Identifier  string    `json:"identifier"`
+				IsProgram   bool      `json:"is_program"`
+				Inherited   bool      `json:"inherited"`
+				ProgramKeys []string  `json:"program_keys"`
 			} `json:"projects"`
 		}
 		s.admin.Get(path).Expect(t, http.StatusOK).JSON(t, &result)
@@ -192,6 +193,11 @@ func TestObjectiveProgramCoverage(t *testing.T) {
 				t.Fatalf("unexpected project: %+v", pr)
 			}
 			seen[pr.ID] = true
+			if pr.Identifier == "HIJ" && want == 4 {
+				if len(pr.ProgramKeys) != 2 || pr.ProgramKeys[0] != "SUB" || pr.ProgramKeys[1] != "PRG" {
+					t.Fatalf("overlapping programs: %+v", pr)
+				}
+			}
 			if pr.Identifier == "HIJ" && pr.Inherited != inherited {
 				t.Fatalf("unexpected membership: %+v", pr)
 			}
@@ -203,6 +209,11 @@ func TestObjectiveProgramCoverage(t *testing.T) {
 	link(root.ID)
 	check(2, true)
 	child := s.project(t, s.lead, map[string]any{"identifier": "HIJ", "name": "Hijo", "parent_id": group.ID})
+	check(3, true)
+	var moved projectDTO
+	s.patchProject(s.lead, child, map[string]any{"parent_id": nil}).Expect(t, http.StatusOK).JSON(t, &moved)
+	check(2, true)
+	s.patchProject(s.lead, moved, map[string]any{"parent_id": group.ID}).Expect(t, http.StatusOK)
 	check(3, true)
 	link(group.ID)
 	hidden := s.project(t, s.admin, map[string]any{"identifier": "AJE", "name": "Ajeno", "team_id": s.other, "parent_id": group.ID})
@@ -232,4 +243,24 @@ func TestObjectiveProgramCoverage(t *testing.T) {
 	check(1, false)
 	s.member.Do(http.MethodDelete, path+"/projects/"+child.ID.String(), nil).Expect(t, http.StatusForbidden, "forbidden")
 	check(1, false)
+}
+
+func TestObjectiveConcurrentEdit(t *testing.T) {
+	s := newWorkSetup(t)
+	o := s.objective(t, s.lead, map[string]any{"scope": "equipo", "scope_team_id": s.rep})
+	path := "/api/objectives/" + o.ID.String()
+	body := map[string]any{
+		"version": o.Version, "owner_id": s.leadID, "title": "Actualizado",
+		"period_start": "2026-01-01", "period_end": "2026-06-30",
+	}
+	s.lead.Do(http.MethodPatch, path, body).Expect(t, http.StatusOK)
+	body["title"] = "Obsoleto"
+	s.admin.Do(http.MethodPatch, path, body).Expect(t, http.StatusConflict, "version_conflict")
+	var current struct {
+		Title string `json:"title"`
+	}
+	s.admin.Get(path).Expect(t, http.StatusOK).JSON(t, &current)
+	if current.Title != "Actualizado" {
+		t.Fatalf("title after conflict = %q", current.Title)
+	}
 }
