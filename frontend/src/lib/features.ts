@@ -1,5 +1,4 @@
-// Switches for parts of the app that are hidden for now but whose code stays.
-// Objectives (spec 004) are off: no navigation entry, and their routes go home.
+// Spec 025: expose the existing OKR module with program coverage.
 export const features = {
-  objectives: false,
+  objectives: true,
 }

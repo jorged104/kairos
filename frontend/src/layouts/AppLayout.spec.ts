@@ -35,6 +35,7 @@ describe('navegación lateral', () => {
     // Without it, neither Portafolio nor Seguimiento (spec 023, RF-17a).
     const member = await render(['work:read'])
     const theirs = member.w.findAll('[data-testid=nav-link]').map((l) => l.text())
+    expect(theirs).toContain('Objetivos')
     expect(theirs).not.toContain('Portafolio')
     expect(theirs).not.toContain('Seguimiento')
     expect(labels(w, '[data-testid=nav-settings]')).toEqual(['Mi cuenta', 'Usuarios', 'Equipos', 'Estado'])

@@ -107,8 +107,8 @@ export const routes = [
       },
       ...(features.objectives
         ? [
-            { path: 'objectives', name: 'objectives', component: () => import('@/pages/ObjectivesPage.vue') },
-            { path: 'objectives/:id', name: 'objective', component: () => import('@/pages/ObjectivePage.vue'), props: true },
+            { path: 'objectives', name: 'objectives', meta: { permissions: ['work:read'] as Permission[] }, component: () => import('@/pages/ObjectivesPage.vue') },
+            { path: 'objectives/:id', name: 'objective', meta: { permissions: ['work:read'] as Permission[] }, component: () => import('@/pages/ObjectivePage.vue'), props: true },
           ]
         : []),
       {
