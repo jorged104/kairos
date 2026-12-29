@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/url"
 	"strings"
 
 	"github.com/google/uuid"
@@ -34,11 +36,31 @@ type Service struct {
 	loader  *PrincipalLoader
 	hasher  *Hasher
 	limiter *RateLimiter
-	logger  *slog.Logger
+	// registers limits the open registration (spec 027, RF-5).
+	registers *RateLimiter
+	confirmer Confirmer
+	logger    *slog.Logger
 }
 
+// Confirmer proves by mail that the address of a registration belongs to who
+// registers: it prepares, in the transaction, the link to create the password
+// and returns how to send it afterwards (spec 027, RF-6, RF-7).
+type Confirmer interface {
+	Ready() bool
+	Confirm(ctx context.Context, q *sqlc.Queries, u sqlc.User) (send func(), err error)
+	// Reconfirm is for an address already registered; false when its account
+	// is not waiting for a password.
+	Reconfirm(ctx context.Context, q *sqlc.Queries, email string) (send func(), pending bool, err error)
+}
+
+// SetConfirmer plugs in the mail of the registrations.
+func (s *Service) SetConfirmer(c Confirmer) { s.confirmer = c }
+
+// RegistersByMail reports whether registering ends in the mailbox (spec 027, RF-6).
+func (s *Service) RegistersByMail() bool { return s.confirmer != nil && s.confirmer.Ready() }
+
 func NewService(cfg func() config.AuthConfig, store *db.Store, loader *PrincipalLoader, hasher *Hasher, limiter *RateLimiter, logger *slog.Logger) *Service {
-	return &Service{cfg: cfg, store: store, loader: loader, hasher: hasher, limiter: limiter, logger: logger}
+	return &Service{cfg: cfg, store: store, loader: loader, hasher: hasher, limiter: limiter, registers: newRegisterLimiter(), logger: logger}
 }
 
 // Login checks a local email and password (RF-7 to RF-10, RF-46). With only
@@ -51,9 +73,12 @@ func (s *Service) Login(ctx context.Context, email, password, ip string) (uuid.U
 		return uuid.Nil, errLocalAuthDisabled
 	}
 	keys := []string{emailKey(email), ipKey(ip)}
-	if !s.limiter.Allowed(keys...) {
+	done, ok := s.limiter.Begin(keys...)
+	if !ok {
 		return uuid.Nil, errTooManyAttempts
 	}
+	failed := false
+	defer func() { done(failed) }()
 
 	u, hash, err := s.credentials(ctx, email)
 	if err != nil {
@@ -61,7 +86,7 @@ func (s *Service) Login(ctx context.Context, email, password, ip string) (uuid.U
 	}
 	// Verify runs even for unknown emails so both failures look the same (RF-8).
 	if !s.hasher.Verify(password, hash) {
-		s.limiter.Fail(keys...)
+		failed = true
 		return uuid.Nil, errInvalidCredentials
 	}
 	s.limiter.Reset(emailKey(email))
@@ -103,27 +128,55 @@ func (s *Service) credentials(ctx context.Context, email string) (sqlc.User, str
 	return u, cred.PasswordHash, nil
 }
 
-// Register creates an active user with the default role and no team (RF-11 to RF-14).
-func (s *Service) Register(ctx context.Context, req registerRequest) (uuid.UUID, error) {
-	if !s.cfg().LocalEnabled() {
-		return uuid.Nil, errLocalAuthDisabled
+// Register creates an active user with the default role and no team (RF-11 to
+// RF-14). With mail, the account has no password yet and confirm is true: the
+// link to create it goes to the address (spec 027, RF-6).
+func (s *Service) Register(ctx context.Context, req registerRequest, ip string) (id uuid.UUID, confirm bool, err error) {
+	cfg := s.cfg()
+	if !cfg.LocalEnabled() {
+		return uuid.Nil, false, errLocalAuthDisabled
 	}
-	if !s.cfg().RegistrationEnabled {
-		return uuid.Nil, errRegistrationDisabled
+	if !cfg.RegistrationEnabled {
+		return uuid.Nil, false, errRegistrationDisabled
 	}
-	if err := CheckPasswordLength(req.Password); err != nil {
-		return uuid.Nil, err
+	confirm = s.RegistersByMail()
+	email := NormalizeEmail(req.Email)
+	if !confirm {
+		if err := CheckPasswordLength(req.Password); err != nil {
+			return uuid.Nil, false, err
+		}
+		// Nothing proves here whose address it is (spec 027, RF-9).
+		if email == cfg.BootstrapAdminEmail && !isLoopback(cfg.PublicURL) {
+			return uuid.Nil, false, errBootstrapReserved
+		}
 	}
-	hash, err := s.hasher.Hash(req.Password)
-	if err != nil {
-		return uuid.Nil, err
+	done, ok := s.registers.Begin(ipKey(ip))
+	if !ok {
+		return uuid.Nil, false, errTooManyRegistrations
 	}
+	defer done(true)
 
-	var id uuid.UUID
+	hash := ""
+	if !confirm {
+		if hash, err = s.hasher.Hash(req.Password); err != nil {
+			return uuid.Nil, false, err
+		}
+	}
+	var send func()
 	err = s.store.InTx(ctx, func(_ pgx.Tx, q *sqlc.Queries) error {
+		if confirm {
+			again, pending, err := s.confirmer.Reconfirm(ctx, q, email)
+			if err != nil {
+				return err
+			}
+			if pending {
+				send = again
+				return nil
+			}
+		}
 		u, err := q.CreateUser(ctx, sqlc.CreateUserParams{
 			Name: strings.TrimSpace(req.Name), Email: strings.TrimSpace(req.Email),
-			EmailNormalized: NormalizeEmail(req.Email), Status: "active",
+			EmailNormalized: email, Status: "active",
 		})
 		if IsUniqueViolation(err) {
 			return errEmailConflict
@@ -132,23 +185,40 @@ func (s *Service) Register(ctx context.Context, req registerRequest) (uuid.UUID,
 			return fmt.Errorf("crear usuario: %w", err)
 		}
 		id = u.ID
-		if err := q.UpsertCredential(ctx, sqlc.UpsertCredentialParams{UserID: u.ID, PasswordHash: hash}); err != nil {
-			return fmt.Errorf("guardar credencial: %w", err)
-		}
 		if err := audit.Record(ctx, q, audit.Entry{
 			Actor: audit.Actor{ID: &u.ID, Kind: audit.ActorUser}, Action: "user.registered",
 			TargetType: "user", TargetID: u.ID.String(), After: map[string]string{"name": u.Name, "email": u.Email, "status": u.Status},
 		}); err != nil {
 			return err
 		}
-		if s.cfg().DefaultRole != "" {
-			if err := AddRole(ctx, q, audit.System, u.ID, s.cfg().DefaultRole, "manual"); err != nil {
+		if cfg.DefaultRole != "" {
+			if err := AddRole(ctx, q, audit.System, u.ID, cfg.DefaultRole, "manual"); err != nil {
 				return err
 			}
 		}
+		if confirm {
+			send, err = s.confirmer.Confirm(ctx, q, u)
+			return err // the initial administrator gets the role on login (RF-55)
+		}
+		if err := q.UpsertCredential(ctx, sqlc.UpsertCredentialParams{UserID: u.ID, PasswordHash: hash}); err != nil {
+			return fmt.Errorf("guardar credencial: %w", err)
+		}
 		return s.ApplyBootstrap(ctx, q, u.ID, u.EmailNormalized)
 	})
-	return id, err
+	if err == nil && send != nil {
+		send()
+	}
+	return id, confirm, err
+}
+
+// isLoopback reports whether Kairos is opened only from its own machine.
+func isLoopback(publicURL string) bool {
+	u, err := url.Parse(publicURL)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
 }
 
 // ChangeOwnPassword replaces the user's local password after checking the current one (RF-80, RF-82).

@@ -12,6 +12,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const countRecentRegistrations = `-- name: CountRecentRegistrations :one
+SELECT count(*) FROM user_tokens
+WHERE user_id = $1 AND purpose = 'invite' AND created_by IS NULL AND created_at > $2::timestamptz
+`
+
+type CountRecentRegistrationsParams struct {
+	UserID uuid.UUID
+	Since  time.Time
+}
+
+// Links a person got by registering in the last hour (spec 027, RF-7).
+func (q *Queries) CountRecentRegistrations(ctx context.Context, arg CountRecentRegistrationsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countRecentRegistrations, arg.UserID, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countRecentResets = `-- name: CountRecentResets :one
 SELECT count(*) FROM user_tokens
 WHERE user_id = $1 AND purpose = 'reset' AND created_by IS NULL AND created_at > $2::timestamptz

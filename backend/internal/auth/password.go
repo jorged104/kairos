@@ -18,6 +18,9 @@ const (
 
 	saltBytes = 16
 	keyBytes  = 32
+
+	// maxHashes run at once: each one takes the configured memory (spec 027, RF-3).
+	maxHashes = 2
 )
 
 var errMalformedHash = errors.New("hash de contraseña con formato no válido")
@@ -27,12 +30,13 @@ var errMalformedHash = errors.New("hash de contraseña con formato no válido")
 type Hasher struct {
 	memory uint32
 	time   uint32
+	turns  chan struct{}
 	// dummy is compared when the email does not exist, so both cases take as long (RF-8).
 	dummy string
 }
 
 func NewHasher(memoryKiB, time uint32) *Hasher {
-	h := &Hasher{memory: memoryKiB, time: time}
+	h := &Hasher{memory: memoryKiB, time: time, turns: make(chan struct{}, maxHashes)}
 	h.dummy, _ = h.Hash("kairos-dummy-password")
 	return h
 }
@@ -43,6 +47,8 @@ func (h *Hasher) Hash(password string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", fmt.Errorf("generar sal: %w", err)
 	}
+	h.turns <- struct{}{}
+	defer func() { <-h.turns }()
 	key := argon2.IDKey([]byte(password), salt, h.time, h.memory, 1, keyBytes)
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=1$%s$%s", argon2.Version, h.memory, h.time,
 		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key)), nil
@@ -50,6 +56,8 @@ func (h *Hasher) Hash(password string) (string, error) {
 
 // Verify compares in constant time; an empty hash checks against a dummy one.
 func (h *Hasher) Verify(password, encoded string) bool {
+	h.turns <- struct{}{}
+	defer func() { <-h.turns }()
 	if encoded == "" {
 		_, _ = verify(password, h.dummy)
 		return false

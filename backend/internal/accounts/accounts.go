@@ -274,6 +274,10 @@ func (s *Service) Reset(ctx context.Context, secret, password string) error {
 	if err := auth.CheckPasswordLength(password); err != nil {
 		return err
 	}
+	// An invalid link costs no hash (spec 027, RF-4).
+	if _, err := s.Check(ctx, secret); err != nil {
+		return err
+	}
 	pwHash, err := s.hasher.Hash(password)
 	if err != nil {
 		return err

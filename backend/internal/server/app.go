@@ -126,6 +126,7 @@ func NewApp(cfg config.Config, store *db.Store, live *settings.Holder, logger *s
 	teamsH := teams.NewHandler(teams.NewService(store, loader), logger)
 	attributesH := attributes.NewHandler(attributes.NewService(store), logger)
 	accountsSvc := accounts.NewService(store, hasher, live.Auth, live.Mail, logger)
+	authSvc.SetConfirmer(accountsSvc)
 	accountsH := accounts.NewHandler(accountsSvc, logger)
 	usersH := users.NewHandler(users.NewService(live.Config, store, authSvc, accountsSvc, loader), logger)
 

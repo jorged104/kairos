@@ -10,6 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"openscum/internal/accounts"
+	"openscum/internal/auth"
 	"openscum/internal/config"
 	"openscum/internal/db"
 	"openscum/internal/health"
@@ -45,6 +47,12 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("configuración del sistema: %w", err)
 	}
+	if len(os.Args) > 1 {
+		if os.Args[1] != "admin-link" {
+			return fmt.Errorf("orden desconocida: %s", os.Args[1])
+		}
+		return adminLink(ctx, cfg, store, live, logger)
+	}
 	app := server.NewApp(cfg, store, live, logger)
 	go live.Run(ctx)
 	go app.Hub.Run(ctx)
@@ -59,6 +67,17 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}
 	logger.Info("API escuchando", slog.String("port", cfg.Port), slog.String("auth_mode", live.Auth().Mode))
 	return srv.ListenAndServe()
+}
+
+// adminLink prints the way in of the initial administrator (spec 027, RF-10).
+func adminLink(ctx context.Context, cfg config.Config, store *db.Store, live *settings.Holder, logger *slog.Logger) error {
+	hasher := auth.NewHasher(cfg.Auth.PasswordHashMemory, cfg.Auth.PasswordHashTime)
+	link, err := accounts.NewService(store, hasher, live.Auth, live.Mail, logger).AdminLink(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Abre este enlace para poner la contraseña de %s (vale 1 hora y una sola vez):\n%s\n", live.Auth().BootstrapAdminEmail, link)
+	return nil
 }
 
 // connectDB opens the pool and fails if the database does not answer in time.

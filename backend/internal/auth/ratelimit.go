@@ -12,58 +12,107 @@ const (
 	MaxLoginFailures = 5
 	LoginWindow      = 15 * time.Minute
 	LoginBlock       = 15 * time.Minute
+
+	// MaxRegistrations from one IP inside RegisterWindow (spec 027, RF-5).
+	MaxRegistrations = 10
+	RegisterWindow   = time.Hour
 )
 
-// RateLimiter blocks a key (an email or an IP) for LoginBlock once it has
-// MaxLoginFailures failures inside LoginWindow (RF-9). It lives in memory:
-// enough for a single API instance.
+// RateLimiter blocks a key (an email or an IP) for block once it has max
+// failures inside window (RF-9). Attempts still running count as possible
+// failures, so simultaneous ones cannot pass the limit (spec 027, RF-1). It
+// lives in memory: enough for a single API instance.
 type RateLimiter struct {
+	max           int
+	window, block time.Duration
+	now           func() time.Time
+
 	mu       sync.Mutex
-	now      func() time.Time
+	settled  *sync.Cond // an attempt ended
 	failures map[string][]time.Time
+	pending  map[string]int
 	blocked  map[string]time.Time
 }
 
-func NewRateLimiter() *RateLimiter {
-	return &RateLimiter{now: time.Now, failures: map[string][]time.Time{}, blocked: map[string]time.Time{}}
+func newLimiter(max int, window, block time.Duration) *RateLimiter {
+	l := &RateLimiter{max: max, window: window, block: block, now: time.Now,
+		failures: map[string][]time.Time{}, pending: map[string]int{}, blocked: map[string]time.Time{}}
+	l.settled = sync.NewCond(&l.mu)
+	return l
 }
 
-// Allowed reports whether none of the keys is blocked.
-func (l *RateLimiter) Allowed(keys ...string) bool {
+// NewRateLimiter limits the failed logins.
+func NewRateLimiter() *RateLimiter { return newLimiter(MaxLoginFailures, LoginWindow, LoginBlock) }
+
+// newRegisterLimiter limits the registrations, failed or not (spec 027, RF-5).
+func newRegisterLimiter() *RateLimiter {
+	return newLimiter(MaxRegistrations, RegisterWindow, RegisterWindow)
+}
+
+// Begin opens an attempt for every key, or reports false if one is blocked.
+// While the attempts running could use up what is left, it waits for them
+// (spec 027, RF-2). The caller must close it with done, once.
+func (l *RateLimiter) Begin(keys ...string) (done func(failed bool), ok bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	now := l.now()
-	for _, k := range keys {
-		if until, ok := l.blocked[k]; ok {
-			if now.Before(until) {
-				return false
+	for {
+		now, full := l.now(), false
+		for _, k := range keys {
+			if until, found := l.blocked[k]; found {
+				if now.Before(until) {
+					return nil, false
+				}
+				delete(l.blocked, k)
 			}
-			delete(l.blocked, k)
+			full = full || l.pending[k] > 0 && len(l.recent(k, now))+l.pending[k] >= l.max
 		}
+		if !full {
+			break
+		}
+		l.settled.Wait()
 	}
-	return true
+	for _, k := range keys {
+		l.pending[k]++
+	}
+	return func(failed bool) { l.end(failed, keys) }, true
 }
 
-// Fail records a failed attempt for every key.
-func (l *RateLimiter) Fail(keys ...string) {
+func (l *RateLimiter) end(failed bool, keys []string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
 	for _, k := range keys {
-		recent := l.failures[k][:0]
-		for _, t := range l.failures[k] {
-			if now.Sub(t) < LoginWindow {
-				recent = append(recent, t)
-			}
+		if l.pending[k]--; l.pending[k] <= 0 {
+			delete(l.pending, k)
 		}
-		recent = append(recent, now)
-		if len(recent) >= MaxLoginFailures {
-			l.blocked[k] = now.Add(LoginBlock)
+		if !failed {
+			continue
+		}
+		recent := append(l.recent(k, now), now)
+		if len(recent) >= l.max {
+			l.blocked[k] = now.Add(l.block)
 			delete(l.failures, k)
 			continue
 		}
 		l.failures[k] = recent
 	}
+	l.settled.Broadcast()
+}
+
+// recent drops the failures of k outside the window.
+func (l *RateLimiter) recent(k string, now time.Time) []time.Time {
+	kept := l.failures[k][:0]
+	for _, t := range l.failures[k] {
+		if now.Sub(t) < l.window {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) == 0 {
+		delete(l.failures, k)
+		return nil
+	}
+	l.failures[k] = kept
+	return kept
 }
 
 // Reset forgets the failures of a key after a successful login.

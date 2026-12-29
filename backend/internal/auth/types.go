@@ -41,6 +41,9 @@ type ConfigResponse struct {
 	LocalEnabled        bool `json:"local_enabled"`
 	OIDCEnabled         bool `json:"oidc_enabled"`
 	RegistrationEnabled bool `json:"registration_enabled"`
+	// RegistrationByMail: registering asks for no password, it is created from
+	// the link sent to the address (spec 027, RF-6).
+	RegistrationByMail bool `json:"registration_by_mail"`
 	// EmergencyEnabled offers the initial administrator's password form while
 	// only SSO is on (spec 015, RF-20).
 	EmergencyEnabled bool `json:"emergency_enabled"`
@@ -66,6 +69,11 @@ type registerRequest struct {
 func (r *registerRequest) Normalize() {
 	r.Name = strings.TrimSpace(r.Name)
 	r.Email = strings.TrimSpace(r.Email)
+}
+
+// registerResponse answers a registration that goes on in the mailbox.
+type registerResponse struct {
+	ConfirmByMail bool `json:"confirm_by_mail"`
 }
 
 type changePasswordRequest struct {

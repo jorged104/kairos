@@ -59,6 +59,7 @@ func (h *Handler) Config(w http.ResponseWriter, _ *http.Request) {
 		LocalEnabled:        cfg.LocalEnabled(),
 		OIDCEnabled:         cfg.OIDCEnabled(),
 		RegistrationEnabled: cfg.LocalEnabled() && cfg.RegistrationEnabled,
+		RegistrationByMail:  h.svc.RegistersByMail(),
 		EmergencyEnabled:    !cfg.LocalEnabled() && cfg.BootstrapAdminEmail != "",
 	}
 	if h.theme != nil {
@@ -102,9 +103,13 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		apperr.Write(w, h.logger, err)
 		return
 	}
-	id, err := h.svc.Register(r.Context(), req)
+	id, confirm, err := h.svc.Register(r.Context(), req, clientIP(r, h.cfg().TrustProxy))
 	if err != nil {
 		apperr.Write(w, h.logger, err)
+		return
+	}
+	if confirm { // the link is in the mailbox (spec 027, RF-6)
+		httpx.WriteJSON(w, http.StatusAccepted, registerResponse{ConfirmByMail: true})
 		return
 	}
 	h.openSession(w, r, id, MethodLocal)
