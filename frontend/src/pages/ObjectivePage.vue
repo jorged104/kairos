@@ -34,8 +34,8 @@ const qc = useQueryClient()
 const errorMessage = useErrorMessage()
 const auth = useAuthStore()
 
-const key = computed(() => ['objective', props.id])
-const { data: objective, error: loadError } = useQuery({
+const key = computed(() => ['objective', props.id, auth.me?.id])
+const { data: objective, error: loadError, isFetchedAfterMount } = useQuery({
   queryKey: key,
   queryFn: () => getObjective(props.id),
   // An objective the user does not see answers 404: say it at once.
@@ -52,7 +52,10 @@ function reset() {
   editing.value = false
   addingKr.value = false
 }
+// Remount child editors only on explicit reload, preserving drafts during refetches.
+const editorReset = ref(0)
 function reload() {
+  editorReset.value++
   reset()
   return qc.invalidateQueries({ queryKey: key.value })
 }
@@ -80,7 +83,7 @@ const krDone = computed(() => objective.value?.key_results.filter((k) => k.progr
     <Alert v-if="loadError" variant="destructive" role="alert">
       <AlertDescription>{{ errorMessage(loadError) }}</AlertDescription>
     </Alert>
-    <template v-if="objective && !loadError">
+    <template v-if="objective && isFetchedAfterMount && !loadError">
       <!-- What it is and how it goes, before anything else. -->
       <header class="overflow-hidden rounded-2xl border bg-background" data-testid="objective-hero">
         <div class="grid md:grid-cols-[17rem_minmax(0,1fr)]">
@@ -148,7 +151,7 @@ const krDone = computed(() => objective.value?.key_results.filter((k) => k.progr
           <KeyResultForm v-model:error="error" :objective-id="objective.id" @done="reset" />
         </div>
         <ul class="divide-y">
-          <KeyResultItem v-for="k in objective.key_results" :key="k.id" v-model:error="error" :objective="objective" :key-result="k" />
+          <KeyResultItem v-for="k in objective.key_results" :key="`${k.id}-${editorReset}`" v-model:error="error" :objective="objective" :key-result="k" />
           <li v-if="!objective.key_results.length" class="px-4 py-8 text-center text-sm text-muted-foreground">
             {{ manage ? t('objectives.noKrYet') : t('objectives.noKrRead') }}
           </li>

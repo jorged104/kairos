@@ -28,12 +28,14 @@ function close() {
 const num = (n: number) => n.toLocaleString(locale.value, { maximumFractionDigits: 2 })
 
 const current = ref<number | string>('')
+let original = { ...props.keyResult }
 function editValue() {
-  current.value = props.keyResult.current_value
+  original = { ...props.keyResult }
+  current.value = original.current_value
   toggle('value')
 }
 const saveValue = change(() => {
-  const { version, title, unit, start_value, target_value, calc_mode, position } = props.keyResult
+  const { version, title, unit, start_value, target_value, calc_mode, position } = original
   return updateKeyResult(props.objective.id, props.keyResult.id, {
     version, title, unit, start_value, target_value, calc_mode, position, current_value: Number(current.value),
   })

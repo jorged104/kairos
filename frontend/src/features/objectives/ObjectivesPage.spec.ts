@@ -44,6 +44,22 @@ describe('listado de objetivos (spec 026)', () => {
     wrapper.unmount()
   })
 
+  it('retira las filas y contadores de la sesión anterior al cambiar de cuenta', async () => {
+    const { wrapper, request } = await render([])
+    expect(wrapper.get('[data-testid=objective-row]').text()).toContain('Meta')
+    let release!: (response: Response) => void
+    request.mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve }))
+    const auth = useAuthStore()
+    auth.set({ ...auth.me!, id: 'otra' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid=objective-row]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid=objective-tab-borrador]').text()).not.toContain('2')
+    release(Response.json({ items: [], total: 0, counts: {}, page: 1, page_size: 25 }))
+    await flushPromises()
+    expect(wrapper.find('[data-testid=objectives-empty]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('no ofrece el alta a un observador y filtra por estado y por responsable', async () => {
     const { wrapper, request } = await render([], [])
     expect(wrapper.find('[data-testid=objective-new]').exists()).toBe(false)

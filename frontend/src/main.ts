@@ -1,4 +1,4 @@
-import { VueQueryPlugin } from '@tanstack/vue-query'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia } from 'pinia'
 import { createApp, watch } from 'vue'
 import App from '@/App.vue'
@@ -13,6 +13,10 @@ const app = createApp(App).use(createPinia())
 
 // A session that expires or is revoked while the app is open goes back to the login (RF-42).
 const auth = useAuthStore()
+const queryClient = new QueryClient()
+watch(() => auth.me?.id, (id, previous) => {
+  if (previous && id !== previous) queryClient.clear()
+}, { flush: 'sync' })
 setUnauthenticatedHandler(() => {
   if (!auth.me) return
   auth.set(null)
@@ -26,4 +30,4 @@ watch(
   { immediate: true },
 )
 
-app.use(router).use(VueQueryPlugin).use(createAppI18n()).mount('#app')
+app.use(router).use(VueQueryPlugin, { queryClient }).use(createAppI18n()).mount('#app')

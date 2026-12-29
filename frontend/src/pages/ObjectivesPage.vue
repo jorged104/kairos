@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { keepPreviousData, useQuery } from '@tanstack/vue-query'
+import { useQuery } from '@tanstack/vue-query'
 import { refDebounced } from '@vueuse/core'
 import { Plus, SlidersHorizontal, Target } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
@@ -42,9 +42,10 @@ const criteria = computed(() => ({
 watch(criteria, () => (page.value = 1))
 const query = computed(() => ({ ...criteria.value, page: page.value }))
 const { data, error } = useQuery({
-  queryKey: ['objectives', query],
+  queryKey: ['objectives', computed(() => auth.me?.id), query],
   queryFn: () => listObjectives(query.value),
-  placeholderData: keepPreviousData,
+  // Only keep previous pages and filters within the same account.
+  placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === auth.me?.id ? previous : undefined,
 })
 const pages = computed(() => (data.value ? Math.max(1, Math.ceil(data.value.total / data.value.page_size)) : 1))
 const count = (s: '' | ObjectiveStatus) => {

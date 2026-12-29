@@ -14,7 +14,7 @@ const kr = {
   position: 0, version: 2, progress: 40, linked_total: 0, linked_done: 0, links: [],
 }
 
-async function render(manage: boolean, extra: Record<string, unknown> = {}, failure = 0) {
+async function render(manage: boolean, extra: Record<string, unknown> = {}, failure = 0, queryClient = new QueryClient(), gate?: Promise<void>) {
   const objective = {
     id: 'o', title: 'Meta', status: 'borrador', scope: 'organizacion', owner: { name: 'Ana', id: 'a' },
     version: 3, period_start: '2026-01-01', period_end: '2026-12-31', progress: 0,
@@ -23,6 +23,7 @@ async function render(manage: boolean, extra: Record<string, unknown> = {}, fail
     projects: [{ ...program, inherited: false }, { ...child, inherited: true, program_keys: ['PRG'] }], hidden_projects: 1, ...extra,
   }
   const request = vi.fn(async (url: string, init: RequestInit) => {
+    if (gate) await gate
     if (failure) return Response.json({ error: { code: 'not_found', message: '' } }, { status: failure })
     if (url.startsWith('/api/projects?')) {
       const page = Number(new URL(url, 'http://localhost').searchParams.get('page'))
@@ -39,12 +40,12 @@ async function render(manage: boolean, extra: Record<string, unknown> = {}, fail
   const wrapper = mount(ObjectivePage, {
     props: { id: 'o' },
     global: {
-      plugins: [router, createPinia(), createAppI18n(), [VueQueryPlugin, { queryClient: new QueryClient() }]],
+      plugins: [router, createPinia(), createAppI18n(), [VueQueryPlugin, { queryClient }]],
       stubs: { RichTextView: true, RichTextEditor: true },
     },
   })
   await flushPromises()
-  return { wrapper, request }
+  return { wrapper, request, objective }
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -145,6 +146,53 @@ describe('observadores y resultados clave (spec 026)', () => {
     expect(wrapper.find('[role=alert]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('Cargando')
     expect(request).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+})
+
+describe('sesiones y ediciones concurrentes', () => {
+  it('oculta la ficha de otra sesión mientras se revalida el acceso', async () => {
+    const client = new QueryClient()
+    const first = await render(true, { title: 'Reservado' }, 0, client)
+    first.wrapper.unmount()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const second = await render(false, {}, 404, client, gate)
+    const prior = second.wrapper.text()
+    release()
+    await flushPromises()
+    expect(second.wrapper.find('[role=alert]').exists()).toBe(true)
+    expect(second.wrapper.find('h1').exists()).toBe(false)
+    second.wrapper.unmount()
+    expect(prior).not.toContain('Reservado')
+  })
+
+  it('el editor manual conserva la versión inicial ante una actualización en segundo plano', async () => {
+    const client = new QueryClient()
+    const { wrapper, request, objective } = await render(true, {}, 0, client)
+    await wrapper.findAll('button').find((b) => b.text() === 'Actualizar valor')!.trigger('click')
+    await wrapper.get('[data-testid=kr-value] input').setValue('5')
+    client.setQueryData(['objective', 'o', undefined], { ...objective, key_results: [{ ...kr, current_value: 9, version: 3 }] })
+    await flushPromises()
+    await wrapper.get('[data-testid=kr-value]').trigger('submit')
+    await flushPromises()
+    const patch = request.mock.calls.find(([, init]) => init.method === 'PATCH')!
+    wrapper.unmount()
+    expect(JSON.parse(String(patch[1].body))).toMatchObject({ current_value: 5, version: 2 })
+  })
+
+  it('Recargar permite salir del conflicto de definición', async () => {
+    const client = new QueryClient()
+    const { wrapper, request, objective } = await render(true, {}, 0, client)
+    await wrapper.get('[data-testid=key-result] button[title="Editar"]').trigger('click')
+    request.mockResolvedValueOnce(Response.json({ error: { code: 'version_conflict', message: '' } }, { status: 409 }))
+    await wrapper.get('[data-testid=kr-form]').trigger('submit')
+    await flushPromises()
+    request.mockResolvedValueOnce(Response.json({ ...objective, key_results: [{ ...kr, title: 'Nueva definición', version: 3 }] }))
+    await wrapper.findAll('button').find((b) => b.text() === 'Recargar')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('h3').text()).toBe('Nueva definición')
+    expect(wrapper.find('[data-testid=kr-form]').exists()).toBe(false)
     wrapper.unmount()
   })
 })
