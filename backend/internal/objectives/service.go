@@ -389,11 +389,11 @@ func linkableProject(ctx context.Context, q *sqlc.Queries, p *authz.Principal, i
 
 func (s *Service) LinkProject(ctx context.Context, p *authz.Principal, id, projectID uuid.UUID, linked bool) (Objective, error) {
 	return s.change(ctx, p, id, linkAction("project", linked), func(q *sqlc.Queries, o sqlc.Objective) error {
-		if !linked {
-			return unlinked(q.UnlinkObjectiveProject(ctx, sqlc.UnlinkObjectiveProjectParams{ObjectiveID: id, ProjectID: projectID}))
-		}
 		if _, err := linkableProject(ctx, q, p, projectID); err != nil {
 			return err
+		}
+		if !linked {
+			return unlinked(q.UnlinkObjectiveProject(ctx, sqlc.UnlinkObjectiveProjectParams{ObjectiveID: id, ProjectID: projectID}))
 		}
 		return q.LinkObjectiveProject(ctx, sqlc.LinkObjectiveProjectParams{ObjectiveID: id, ProjectID: projectID})
 	})
@@ -580,16 +580,8 @@ func view(ctx context.Context, q *sqlc.Queries, p *authz.Principal, o sqlc.Objec
 	}
 	out.Progress = average(out.KeyResults)
 
-	prs, err := q.ObjectiveProjects(ctx, o.ID)
-	if err != nil {
-		return out, fmt.Errorf("leer proyectos: %w", err)
-	}
-	for _, pr := range prs {
-		if !p.SeesProject(authz.ProjectRef{ID: pr.ID, TeamID: pr.TeamID, OwnerID: pr.OwnerID}) {
-			out.HiddenProjects++ // RF-29
-			continue
-		}
-		out.Projects = append(out.Projects, ProjectLink{ID: pr.ID, Identifier: pr.Identifier, Name: pr.Name, Lifecycle: pr.Lifecycle})
+	if err := loadCoverage(ctx, q, p, &out); err != nil {
+		return out, err
 	}
 	ms, err := q.ObjectiveMilestones(ctx, o.ID)
 	if err != nil {

@@ -106,7 +106,7 @@ func (s *Service) List(ctx context.Context, p *authz.Principal, query url.Values
 	listSQL, args, err := psql.Select(
 		"p.id", "p.identifier", "p.name", "p.team_id", "t.name", "p.owner_id", "u.name",
 		"p.methodology_id", "m.name", "p.parent_id", "p.lifecycle", "p.health",
-		"p.start_date", "p.end_date", "p.depth", "p.updated_at",
+		"p.start_date", "p.end_date", "p.depth", "p.updated_at", "p.is_program",
 	).From("projects p").
 		Join("teams t ON t.id = p.team_id").
 		Join("users u ON u.id = p.owner_id").
@@ -128,7 +128,7 @@ func (s *Service) List(ctx context.Context, p *authz.Principal, query url.Values
 		var methodologyName *string
 		var start, end *time.Time
 		if err := rows.Scan(&sm.ID, &sm.Identifier, &sm.Name, &sm.Team.ID, &sm.Team.Name, &sm.Owner.ID, &sm.Owner.Name,
-			&methodologyID, &methodologyName, &sm.ParentID, &sm.Lifecycle, &sm.Health, &start, &end, &sm.Depth, &sm.UpdatedAt); err != nil {
+			&methodologyID, &methodologyName, &sm.ParentID, &sm.Lifecycle, &sm.Health, &start, &end, &sm.Depth, &sm.UpdatedAt, &sm.IsProgram); err != nil {
 			return Page{}, fmt.Errorf("leer proyecto: %w", err)
 		}
 		if methodologyID != nil && methodologyName != nil {

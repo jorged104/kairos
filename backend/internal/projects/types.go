@@ -84,6 +84,7 @@ type Project struct {
 
 // Summary is a row of the project list.
 type Summary struct {
+	IsProgram   bool           `json:"is_program"`
 	ID          uuid.UUID      `json:"id"`
 	Identifier  string         `json:"identifier"`
 	Name        string         `json:"name"`

@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
-import { createObjective, listObjectives, listProjects } from '@/api/work'
+import { createObjective, listObjectives } from '@/api/work'
 import NativeSelect from '@/components/NativeSelect.vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { useErrorMessage } from '@/composables/useErrorMessage'
 import { objectiveVariant } from '@/features/work/Badges'
 import ProgressBar from '@/features/work/ProgressBar.vue'
+import { objectiveProjects } from '@/features/work/objectiveProjects'
 import { usePeople } from '@/features/work/usePeople'
 import { useAuthStore } from '@/stores/auth'
 import { OBJECTIVE_SCOPES, OBJECTIVE_STATUSES, type ObjectiveScope } from '@/types/work'
@@ -41,7 +42,7 @@ const pages = computed(() => (data.value ? Math.max(1, Math.ceil(data.value.tota
 // Scopes the user can create: organization only for admins (RF-98, matrix).
 const canCreate = computed(() => auth.can('objectives:create:all', 'objectives:create:team'))
 const scopes = computed(() => OBJECTIVE_SCOPES.filter((s) => s !== 'organizacion' || auth.can('objectives:create:all')))
-const { data: projects } = useQuery({ queryKey: ['projects', 'for-objectives'], queryFn: () => listProjects({ page_size: 100 }), enabled: canCreate })
+const { data: projects, error: projectsError } = useQuery({ queryKey: ['projects', 'for-objectives'], queryFn: objectiveProjects, enabled: canCreate })
 const form = ref({ title: '', scope: 'equipo' as ObjectiveScope, teamId: '', projectId: '', start: '', end: '' })
 const create = useMutation({
   mutationFn: () => {
@@ -61,6 +62,9 @@ const create = useMutation({
 
 <template>
   <div class="flex flex-col gap-4">
+    <Alert v-if="projectsError" variant="destructive" role="alert">
+      <AlertDescription>{{ errorMessage(projectsError) }}</AlertDescription>
+    </Alert>
     <h1 class="font-heading text-xl font-semibold">{{ t('objectives.title') }}</h1>
 
     <form v-if="canCreate" class="grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-3" @submit.prevent="create.mutate()">
@@ -88,7 +92,7 @@ const create = useMutation({
         <Label for="o-project">{{ t('objectives.project') }}</Label>
         <NativeSelect id="o-project" v-model="form.projectId" required>
           <option value="" disabled>{{ t('objectives.chooseProject') }}</option>
-          <option v-for="p in projects?.items ?? []" :key="p.id" :value="p.id">{{ p.identifier }} · {{ p.name }}</option>
+          <option v-for="p in projects ?? []" :key="p.id" :value="p.id">{{ p.is_program ? t('objectives.program') + ' · ' : '' }}{{ p.identifier }} · {{ p.name }}</option>
         </NativeSelect>
       </div>
       <div v-else />

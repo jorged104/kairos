@@ -5,18 +5,19 @@ import { createAppRouter } from '@/router'
 import { useAuthStore } from '@/stores/auth'
 import type { Me } from '@/types/api'
 
-describe('objetivos ocultos', () => {
-  // Loading the home page's chunk is slow while the whole suite runs.
-  it('sus rutas llevan al inicio', { timeout: 20_000 }, async () => {
+describe('acceso a objetivos', () => {
+  it('abre listado y ficha con permiso de lectura', { timeout: 20_000 }, async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{}'))))
     setActivePinia(createPinia())
     useAuthStore().set({ id: 'u', name: 'A', roles: [], teams: [], permissions: ['work:read'] } as unknown as Me)
     const router = createAppRouter(createMemoryHistory())
     await router.push('/objectives')
-    expect(router.currentRoute.value.name).toBe('home')
+    expect(router.currentRoute.value.name).toBe('objectives')
     await router.push('/objectives/x')
-    expect(router.currentRoute.value.name).toBe('home')
-    expect(router.hasRoute('objectives')).toBe(false)
+    expect(router.currentRoute.value.name).toBe('objective')
+    useAuthStore().set({ id: 'u', name: 'A', roles: [], teams: [], permissions: [] } as unknown as Me)
+    await router.push('/objectives')
+    expect(router.currentRoute.value.name).toBe('status')
     vi.unstubAllGlobals()
   })
 })

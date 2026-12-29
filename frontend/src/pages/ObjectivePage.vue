@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { ApiError } from '@/api/client'
@@ -13,7 +13,8 @@ import {
   linkKeyResult,
   linkObjective,
   listMilestones,
-  listProjects,
+  updateObjective,
+  type ObjectiveUpdateInput,
   unlinkKeyResult,
   unlinkObjective,
   updateKeyResult,
@@ -28,6 +29,7 @@ import { Input } from '@/components/ui/input'
 import { useErrorMessage } from '@/composables/useErrorMessage'
 import RichTextView from '@/features/richtext/RichTextView.vue'
 import { milestoneVariant, objectiveVariant } from '@/features/work/Badges'
+import { linkOptions, objectiveProjects } from '@/features/work/objectiveProjects'
 import ProgressBar from '@/features/work/ProgressBar.vue'
 import type { KeyResult, Objective } from '@/types/work'
 
@@ -40,13 +42,13 @@ const errorMessage = useErrorMessage()
 const key = computed(() => ['objective', props.id])
 const { data: objective, error: loadError } = useQuery({ queryKey: key, queryFn: () => getObjective(props.id) })
 const manage = computed(() => !!objective.value?.can.manage)
-const { data: projects } = useQuery({ queryKey: ['projects', 'for-objectives'], queryFn: () => listProjects({ page_size: 100 }), enabled: manage })
+const { data: projects, error: projectsError } = useQuery({ queryKey: ['projects', 'for-objectives'], queryFn: objectiveProjects, enabled: manage })
 
 const error = ref<unknown>(null)
 const conflict = computed(() => error.value instanceof ApiError && error.value.code === 'version_conflict')
 function done(o: Objective) {
   error.value = null
-  qc.setQueryData(key.value, o)
+  qc.setQueryData(['objective', o.id], o)
   return qc.invalidateQueries({ queryKey: ['objectives'] })
 }
 // after runs once the change is saved, e.g. to clear its form.
@@ -60,6 +62,15 @@ function mutation<A>(fn: (arg: A) => Promise<Objective>, after?: (arg: A) => voi
     onError: (e) => (error.value = e),
   })
 }
+
+const draft = ref<ObjectiveUpdateInput | null>(null)
+function edit(o: Objective) {
+  draft.value = {
+    title: o.title, version: o.version, owner_id: o.owner.id, description: o.description,
+    period_start: o.period_start, period_end: o.period_end,
+  }
+}
+const save = mutation(() => updateObjective(props.id, draft.value!), () => (draft.value = null))
 
 const status = mutation((action: ObjectiveAction) => changeObjectiveStatus(props.id, action, objective.value!.version))
 const actions = computed((): ObjectiveAction[] => {
@@ -89,7 +100,18 @@ const updateCurrent = mutation((k: KeyResult) =>
 )
 
 // Links: projects and milestones to the objective, work items and milestones to a key result.
+const search = ref('')
+const options = computed(() => linkOptions(projects.value ?? [], objective.value?.projects ?? [], search.value))
 const linkProjectId = ref('')
+watch(search, () => (linkProjectId.value = ''))
+watch(() => props.id, () => {
+  search.value = ''
+  linkProjectId.value = ''
+  draft.value = null
+  error.value = null
+  msProject.value = ''
+  linkMilestoneId.value = ''
+})
 const linkProject = mutation(
   () => linkObjective(props.id, 'projects', linkProjectId.value),
   () => (linkProjectId.value = ''),
@@ -126,6 +148,9 @@ const unlinkKr = mutation((x: { kr: string; kind: 'work_item' | 'milestone'; id:
     <Alert v-if="loadError" variant="destructive" role="alert">
       <AlertDescription>{{ errorMessage(loadError) }}</AlertDescription>
     </Alert>
+    <Alert v-if="projectsError" variant="destructive" role="alert">
+      <AlertDescription>{{ errorMessage(projectsError) }}</AlertDescription>
+    </Alert>
     <template v-if="objective">
       <div class="flex flex-wrap items-center gap-2">
         <h1 class="font-heading text-xl font-semibold">{{ objective.title }}</h1>
@@ -137,12 +162,24 @@ const unlinkKr = mutation((x: { kr: string; kind: 'work_item' | 'milestone'; id:
           · {{ objective.period_start }} – {{ objective.period_end }} · {{ objective.owner.name }}
         </span>
       </div>
+      <Button v-if="manage && !draft" class="self-start" variant="outline" size="sm" @click="edit(objective)">
+        {{ t('objectives.edit') }}
+      </Button>
+      <form v-if="manage && draft" class="flex flex-wrap items-end gap-3 rounded-lg border p-3 text-sm" @submit.prevent="save.mutate()">
+        <label class="min-w-48 flex-1">{{ t('objectives.titlePlaceholder') }}
+          <Input v-model="draft.title" maxlength="255" required />
+        </label>
+        <label>{{ t('objectives.periodStart') }}<Input v-model="draft.period_start" type="date" required /></label>
+        <label>{{ t('objectives.periodEnd') }}<Input v-model="draft.period_end" type="date" :min="draft.period_start" required /></label>
+        <Button type="submit" :disabled="save.isPending.value || !draft.title.trim()">{{ t('common.save') }}</Button>
+        <Button type="button" variant="ghost" @click="draft = null">{{ t('common.cancel') }}</Button>
+      </form>
       <ProgressBar :value="objective.progress" :label="t('objectives.progress')" />
 
       <Alert v-if="error" variant="destructive" role="alert">
         <AlertDescription class="flex flex-wrap items-center gap-2">
           {{ errorMessage(error) }}
-          <Button v-if="conflict" size="sm" variant="outline" @click="qc.invalidateQueries({ queryKey: key }); error = null">{{ t('work.reload') }}</Button>
+          <Button v-if="conflict" size="sm" variant="outline" @click="draft = null; qc.invalidateQueries({ queryKey: key }); error = null">{{ t('work.reload') }}</Button>
         </AlertDescription>
       </Alert>
 
@@ -222,7 +259,7 @@ const unlinkKr = mutation((x: { kr: string; kind: 'work_item' | 'milestone'; id:
           <form v-if="manage" class="mt-2 flex flex-wrap items-center gap-2 text-sm" @submit.prevent="linkMilestone.mutate()">
             <NativeSelect v-model="msProject" class="w-44" :aria-label="t('objectives.project')">
               <option value="">{{ t('objectives.chooseProject') }}</option>
-              <option v-for="p in projects?.items ?? []" :key="p.id" :value="p.id">{{ p.identifier }} · {{ p.name }}</option>
+              <option v-for="p in projects ?? []" :key="p.id" :value="p.id">{{ p.identifier }} · {{ p.name }}</option>
             </NativeSelect>
             <NativeSelect v-model="linkMilestoneId" class="w-44" :aria-label="t('objectives.linkMilestone')" required>
               <option value="" disabled>{{ t('objectives.chooseMilestone') }}</option>
@@ -233,22 +270,32 @@ const unlinkKr = mutation((x: { kr: string; kind: 'work_item' | 'milestone'; id:
         </section>
 
         <section class="rounded-lg border bg-background p-4">
-          <h2 class="mb-2 font-medium">{{ t('objectives.projects') }}</h2>
+          <h2 class="mb-2 font-medium">{{ t('objectives.coverage') }}</h2>
+          <p class="mb-3 text-sm text-muted-foreground">{{ t('objectives.coverageHint') }}</p>
           <ul class="flex flex-col gap-1 text-sm">
-            <li v-for="p in objective.projects" :key="p.id" class="flex items-center gap-2" data-testid="objective-project">
+            <li v-for="p in objective.projects" :key="p.id" class="flex flex-wrap items-center gap-2" data-testid="objective-project">
               <RouterLink :to="`/projects/${p.id}`" class="hover:underline">{{ p.identifier }} · {{ p.name }}</RouterLink>
-              <Button v-if="manage" size="sm" variant="ghost" @click="unlink.mutate({ kind: 'projects', id: p.id })">{{ t('common.remove') }}</Button>
+              <Badge v-if="p.is_program" variant="outline">{{ t('objectives.program') }}</Badge>
+              <span v-if="!p.inherited" class="text-xs text-muted-foreground">{{ t('objectives.direct') }}</span>
+              <span v-if="p.inherited || p.program_keys?.length" class="text-xs text-muted-foreground">
+                {{ t('objectives.inherited') }} {{ p.program_keys?.join(', ') }}
+              </span>
+              <Button v-if="manage && !p.inherited" size="sm" variant="ghost" @click="unlink.mutate({ kind: 'projects', id: p.id })">{{ t('common.remove') }}</Button>
             </li>
             <li v-if="objective.hidden_projects" class="text-muted-foreground" data-testid="objective-hidden">
               {{ t('objectives.hiddenProjects', { count: objective.hidden_projects }, objective.hidden_projects) }}
             </li>
           </ul>
-          <form v-if="manage" class="mt-2 flex items-center gap-2 text-sm" @submit.prevent="linkProject.mutate()">
-            <NativeSelect v-model="linkProjectId" class="w-56" :aria-label="t('objectives.linkProject')" required>
-              <option value="" disabled>{{ t('objectives.chooseProject') }}</option>
-              <option v-for="p in projects?.items ?? []" :key="p.id" :value="p.id">{{ p.identifier }} · {{ p.name }}</option>
+          <form v-if="manage" class="mt-3 flex flex-wrap items-center gap-2 text-sm" @submit.prevent="linkProject.mutate()">
+            <Input v-model="search" type="search" :placeholder="t('objectives.findProject')" :aria-label="t('objectives.findProject')" />
+            <NativeSelect v-model="linkProjectId" class="min-w-48 flex-1" :aria-label="t('objectives.chooseLink')" required>
+              <option value="" disabled>{{ t('objectives.chooseLink') }}</option>
+              <option v-for="p in options" :key="p.id" :value="p.id">
+                {{ t(p.is_program ? 'objectives.program' : 'objectives.project') }} · {{ p.identifier }} · {{ p.name }}
+              </option>
             </NativeSelect>
-            <Button type="submit" size="sm" variant="outline">{{ t('objectives.linkProject') }}</Button>
+            <Button type="submit" size="sm" variant="outline" :disabled="!linkProjectId || linkProject.isPending.value">{{ t('objectives.linkProject') }}</Button>
+            <span v-if="projects && !options.length" class="w-full text-muted-foreground">{{ t('objectives.noMatches') }}</span>
           </form>
         </section>
       </div>

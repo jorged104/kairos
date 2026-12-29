@@ -180,6 +180,15 @@ func TestWorkPerformance(t *testing.T) {
 	median("ficha de objetivo con avance", 300*time.Millisecond, func() *Response { return c.Get("/api/objectives/" + objective.String()) })
 	median("listado de objetivos", 300*time.Millisecond, func() *Response { return c.Get("/api/objectives?page_size=100") })
 
+	// Spec 025: measure the same objective with all 500 projects in one program.
+	s.setPortfolio(s.admin, kai, s.portfolioOf(t, kai).Version, true, nil).Expect(t, 200)
+	if _, err := pool.Exec(ctx, "UPDATE projects SET parent_id = $1, depth = 1 WHERE id <> $1 AND NOT is_inbox AND NOT is_template", kai); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/objectives/" + objective.String()
+	s.admin.Post(path+"/projects", map[string]any{"id": kai}).Expect(t, 200)
+	median("objetivo con programa de 500 proyectos", 300*time.Millisecond, func() *Response { return c.Get(path) })
+
 	// Changes at the bottom of a 10-level chain refresh every ancestor.
 	leaf := kaiIDs[9]
 	measure("cambio de estado en profundidad 9", 200*time.Millisecond, func() func() *Response {
