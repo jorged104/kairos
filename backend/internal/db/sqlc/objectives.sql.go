@@ -13,6 +13,23 @@ import (
 	"github.com/google/uuid"
 )
 
+const addObjectiveObserver = `-- name: AddObjectiveObserver :execrows
+INSERT INTO objective_observers (objective_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
+`
+
+type AddObjectiveObserverParams struct {
+	ObjectiveID uuid.UUID
+	UserID      uuid.UUID
+}
+
+func (q *Queries) AddObjectiveObserver(ctx context.Context, arg AddObjectiveObserverParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addObjectiveObserver, arg.ObjectiveID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countKeyResults = `-- name: CountKeyResults :one
 SELECT count(*) FROM key_results WHERE objective_id = $1
 `
@@ -201,6 +218,22 @@ func (q *Queries) GetObjectiveForUpdate(ctx context.Context, id uuid.UUID) (Obje
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const isObjectiveObserver = `-- name: IsObjectiveObserver :one
+SELECT EXISTS (SELECT 1 FROM objective_observers WHERE objective_id = $1 AND user_id = $2)
+`
+
+type IsObjectiveObserverParams struct {
+	ObjectiveID uuid.UUID
+	UserID      uuid.UUID
+}
+
+func (q *Queries) IsObjectiveObserver(ctx context.Context, arg IsObjectiveObserverParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isObjectiveObserver, arg.ObjectiveID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const keyResultLinks = `-- name: KeyResultLinks :many
@@ -459,6 +492,38 @@ func (q *Queries) ObjectiveMilestones(ctx context.Context, objectiveID uuid.UUID
 	return items, nil
 }
 
+const objectiveObservers = `-- name: ObjectiveObservers :many
+
+SELECT u.id, u.name FROM objective_observers oo JOIN users u ON u.id = oo.user_id
+WHERE oo.objective_id = $1 ORDER BY u.name, u.id
+`
+
+type ObjectiveObserversRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+// Spec 026: observers of an objective.
+func (q *Queries) ObjectiveObservers(ctx context.Context, objectiveID uuid.UUID) ([]ObjectiveObserversRow, error) {
+	rows, err := q.db.Query(ctx, objectiveObservers, objectiveID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ObjectiveObserversRow
+	for rows.Next() {
+		var i ObjectiveObserversRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const objectiveProjects = `-- name: ObjectiveProjects :many
 SELECT p.id, p.identifier, p.name, p.lifecycle, p.team_id, p.owner_id
 FROM objective_projects op JOIN projects p ON p.id = op.project_id
@@ -499,6 +564,23 @@ func (q *Queries) ObjectiveProjects(ctx context.Context, objectiveID uuid.UUID) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const removeObjectiveObserver = `-- name: RemoveObjectiveObserver :execrows
+DELETE FROM objective_observers WHERE objective_id = $1 AND user_id = $2
+`
+
+type RemoveObjectiveObserverParams struct {
+	ObjectiveID uuid.UUID
+	UserID      uuid.UUID
+}
+
+func (q *Queries) RemoveObjectiveObserver(ctx context.Context, arg RemoveObjectiveObserverParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeObjectiveObserver, arg.ObjectiveID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setObjectiveStatus = `-- name: SetObjectiveStatus :one
@@ -698,4 +780,17 @@ func (q *Queries) UpdateObjective(ctx context.Context, arg UpdateObjectiveParams
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const userHasObjectives = `-- name: UserHasObjectives :one
+SELECT (EXISTS (SELECT 1 FROM objectives o WHERE o.owner_id = $1::uuid)
+     OR EXISTS (SELECT 1 FROM objective_observers oo WHERE oo.user_id = $1::uuid))::boolean AS has
+`
+
+// Whether somebody owns or observes any objective.
+func (q *Queries) UserHasObjectives(ctx context.Context, userID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, userHasObjectives, userID)
+	var has bool
+	err := row.Scan(&has)
+	return has, err
 }

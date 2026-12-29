@@ -407,6 +407,8 @@ export interface Objective {
     completed_on: string | null
     project: { id: string; identifier: string; name: string }
   }[]
+  /** People who see it without managing it (spec 026). */
+  observers: Ref[]
   can: { manage: boolean; status: boolean }
 }
 
@@ -415,8 +417,22 @@ export interface ObjectiveSummary {
   title: string
   owner: Ref
   scope: ObjectiveScope
+  scope_team: Ref | null
+  /** Without name when the user does not see it (spec 023). */
+  scope_project: Ref | null
   period_start: string
   period_end: string
   status: ObjectiveStatus
   progress: number
+  key_results_total: number
+  key_results_done: number
+}
+
+/** The list also counts the objectives by status under the other filters. */
+export interface ObjectiveList {
+  items: ObjectiveSummary[]
+  total: number
+  page: number
+  page_size: number
+  counts: Record<ObjectiveStatus, number>
 }

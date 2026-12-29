@@ -12,7 +12,7 @@ import type {
   MilestoneItem,
   Objective,
   ObjectiveScope,
-  ObjectiveSummary,
+  ObjectiveList,
   Project,
   ProjectPhase,
   ProjectSummary,
@@ -299,7 +299,7 @@ export const removeDependency = (id: string) => api<void>(`/api/dependencies/${i
 
 // Objectives (RF-97 to RF-115).
 
-export const listObjectives = (query: Query) => api<Page<ObjectiveSummary>>('/api/objectives', { query })
+export const listObjectives = (query: Query) => api<ObjectiveList>('/api/objectives', { query })
 export const getObjective = (id: string) => api<Objective>(`/api/objectives/${id}`)
 
 export interface ObjectiveCreateInput {
@@ -353,7 +353,7 @@ export const updateKeyResult = (objectiveId: string, id: string, input: KeyResul
 export const deleteKeyResult = (objectiveId: string, id: string) =>
   api<Objective>(`/api/objectives/${objectiveId}/key-results/${id}`, { method: 'DELETE' })
 
-export type ObjectiveLink = 'projects' | 'milestones'
+export type ObjectiveLink = 'projects' | 'milestones' | 'observers'
 
 export const linkObjective = (objectiveId: string, kind: ObjectiveLink, id: string) =>
   api<Objective>(`/api/objectives/${objectiveId}/${kind}`, { method: 'POST', body: { id } })

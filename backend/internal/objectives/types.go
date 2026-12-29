@@ -91,7 +91,9 @@ type Objective struct {
 	// HiddenProjects counts the linked projects the user does not see (spec 023, RF-29).
 	HiddenProjects int             `json:"hidden_projects"`
 	Milestones     []MilestoneLink `json:"milestones"`
-	Can            struct {
+	// Observers see the objective without managing it (spec 026).
+	Observers []workcore.Ref `json:"observers"`
+	Can       struct {
 		// Manage covers edits and links, only while draft or active; Status
 		// covers the status actions, reopening included.
 		Manage bool `json:"manage"`
@@ -101,14 +103,19 @@ type Objective struct {
 
 // Summary is a row of the objective list.
 type Summary struct {
-	ID          uuid.UUID     `json:"id"`
-	Title       string        `json:"title"`
-	Owner       workcore.Ref  `json:"owner"`
-	Scope       string        `json:"scope"`
-	PeriodStart workcore.Date `json:"period_start"`
-	PeriodEnd   workcore.Date `json:"period_end"`
-	Status      string        `json:"status"`
-	Progress    int           `json:"progress"`
+	ID        uuid.UUID     `json:"id"`
+	Title     string        `json:"title"`
+	Owner     workcore.Ref  `json:"owner"`
+	Scope     string        `json:"scope"`
+	ScopeTeam *workcore.Ref `json:"scope_team"`
+	// ScopeProject has no name when the user does not see it (spec 023).
+	ScopeProject    *workcore.Ref `json:"scope_project"`
+	PeriodStart     workcore.Date `json:"period_start"`
+	PeriodEnd       workcore.Date `json:"period_end"`
+	Status          string        `json:"status"`
+	Progress        int           `json:"progress"`
+	KeyResultsTotal int           `json:"key_results_total"`
+	KeyResultsDone  int           `json:"key_results_done"`
 }
 
 type createRequest struct {
@@ -160,13 +167,14 @@ type linkRequest struct {
 }
 
 var (
-	errInvalidOwner   = apperr.New(http.StatusBadRequest, "invalid_owner", "El responsable debe estar activo y no ser solo observador")
-	errDateRange      = apperr.New(http.StatusBadRequest, "invalid_date_range", "La fecha de fin es anterior a la de inicio")
-	errNoKeyResults   = apperr.New(http.StatusConflict, "key_result_required", "Un objetivo activo necesita al menos un resultado clave")
-	errTargetEqual    = apperr.New(http.StatusBadRequest, "key_result_target_equal", "La meta no puede ser igual al valor inicial")
-	errDerived        = apperr.New(http.StatusBadRequest, "key_result_derived", "El valor actual de un resultado clave derivado se calcula solo")
-	errNotInObjective = apperr.New(http.StatusBadRequest, "milestone_not_in_objective", "El hito no contribuye al objetivo")
-	errStatus         = apperr.New(http.StatusConflict, "invalid_objective_status", "El objetivo no está en un estado que permita esa acción")
-	errReadOnly       = apperr.New(http.StatusConflict, "objective_closed", "El objetivo está cerrado o cancelado")
-	errTemplate       = apperr.New(http.StatusBadRequest, "not_a_project", "Las plantillas no se ligan a objetivos")
+	errInvalidOwner    = apperr.New(http.StatusBadRequest, "invalid_owner", "El responsable debe estar activo y no ser solo observador")
+	errInvalidObserver = apperr.New(http.StatusBadRequest, "invalid_observer", "El observador debe ser una persona activa")
+	errDateRange       = apperr.New(http.StatusBadRequest, "invalid_date_range", "La fecha de fin es anterior a la de inicio")
+	errNoKeyResults    = apperr.New(http.StatusConflict, "key_result_required", "Un objetivo activo necesita al menos un resultado clave")
+	errTargetEqual     = apperr.New(http.StatusBadRequest, "key_result_target_equal", "La meta no puede ser igual al valor inicial")
+	errDerived         = apperr.New(http.StatusBadRequest, "key_result_derived", "El valor actual de un resultado clave derivado se calcula solo")
+	errNotInObjective  = apperr.New(http.StatusBadRequest, "milestone_not_in_objective", "El hito no contribuye al objetivo")
+	errStatus          = apperr.New(http.StatusConflict, "invalid_objective_status", "El objetivo no está en un estado que permita esa acción")
+	errReadOnly        = apperr.New(http.StatusConflict, "objective_closed", "El objetivo está cerrado o cancelado")
+	errTemplate        = apperr.New(http.StatusBadRequest, "not_a_project", "Las plantillas no se ligan a objetivos")
 )

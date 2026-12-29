@@ -30,6 +30,8 @@ type MeResponse struct {
 	Roles       []RoleAssignment   `json:"roles"`
 	Teams       []TeamAssignment   `json:"teams"`
 	Permissions []authz.Permission `json:"permissions"`
+	// SeesObjectives offers the objectives in the navigation (spec 026, RF-5).
+	SeesObjectives bool `json:"sees_objectives"`
 	// ThemeMode is light, dark or system (spec 015, RF-48 to RF-50).
 	ThemeMode string `json:"theme_mode"`
 }

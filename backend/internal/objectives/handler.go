@@ -23,7 +23,8 @@ func NewHandler(svc *Service, logger *slog.Logger) *Handler {
 	return &Handler{svc: svc, logger: logger}
 }
 
-// Routes need work:read; changes check the objective permissions in the service.
+// Routes need work:read; which objectives one sees and changes is checked in the
+// service (spec 026).
 func (h *Handler) Routes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequirePermission(authz.WorkRead, h.logger))
@@ -37,6 +38,8 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Delete("/objectives/{id}/key-results/{kr}", h.deleteKeyResult)
 		r.Post("/objectives/{id}/projects", h.link(h.svc.LinkProject, true))
 		r.Delete("/objectives/{id}/projects/{other}", h.link(h.svc.LinkProject, false))
+		r.Post("/objectives/{id}/observers", h.link(h.svc.SetObserver, true))
+		r.Delete("/objectives/{id}/observers/{other}", h.link(h.svc.SetObserver, false))
 		r.Post("/objectives/{id}/milestones", h.link(h.svc.LinkMilestone, true))
 		r.Delete("/objectives/{id}/milestones/{other}", h.link(h.svc.LinkMilestone, false))
 		r.Post("/objectives/{id}/key-results/{kr}/work-items", h.krLink(h.svc.LinkKeyResultWorkItem, true))
@@ -68,7 +71,7 @@ func (h *Handler) reply(w http.ResponseWriter, status int, v any, err error) {
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	page, err := h.svc.List(r.Context(), r.URL.Query())
+	page, err := h.svc.List(r.Context(), authz.FromContext(r.Context()), r.URL.Query())
 	h.reply(w, http.StatusOK, page, err)
 }
 

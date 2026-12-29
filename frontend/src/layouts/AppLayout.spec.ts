@@ -12,10 +12,10 @@ const me = (permissions: Permission[]) => ({ id: 'u', name: 'Ana Ríos', email: 
 
 beforeEach(() => localStorage.clear())
 
-async function render(permissions: Permission[], path = '/') {
+async function render(permissions: Permission[], path = '/', seesObjectives = false) {
   const pinia = createPinia()
   setActivePinia(pinia)
-  useAuthStore().set(me(permissions))
+  useAuthStore().set({ ...me(permissions), sees_objectives: seesObjectives })
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/', component: AppLayout, children: [{ path: ':p(.*)*', component: { template: '<p>x</p>' } }] }],
@@ -35,7 +35,10 @@ describe('navegación lateral', () => {
     // Without it, neither Portafolio nor Seguimiento (spec 023, RF-17a).
     const member = await render(['work:read'])
     const theirs = member.w.findAll('[data-testid=nav-link]').map((l) => l.text())
-    expect(theirs).toContain('Objetivos')
+    // Objetivos only for who sees some objective (spec 026, RF-5).
+    expect(theirs).not.toContain('Objetivos')
+    const observer = await render(['work:read'], '/', true)
+    expect(observer.w.findAll('[data-testid=nav-link]').map((l) => l.text())).toContain('Objetivos')
     expect(theirs).not.toContain('Portafolio')
     expect(theirs).not.toContain('Seguimiento')
     expect(labels(w, '[data-testid=nav-settings]')).toEqual(['Mi cuenta', 'Usuarios', 'Equipos', 'Estado'])

@@ -1,150 +1,148 @@
 <script setup lang="ts">
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/vue-query'
+import { useQuery } from '@tanstack/vue-query'
+import { refDebounced } from '@vueuse/core'
+import { Plus, SlidersHorizontal, Target } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRouter } from 'vue-router'
-import { createObjective, listObjectives } from '@/api/work'
+import { useRouter } from 'vue-router'
+import { listObjectives } from '@/api/work'
 import NativeSelect from '@/components/NativeSelect.vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { useErrorMessage } from '@/composables/useErrorMessage'
-import { objectiveVariant } from '@/features/work/Badges'
-import ProgressBar from '@/features/work/ProgressBar.vue'
-import { objectiveProjects } from '@/features/work/objectiveProjects'
-import { usePeople } from '@/features/work/usePeople'
+import NewObjective from '@/features/objectives/NewObjective.vue'
+import ObjectiveRow from '@/features/objectives/ObjectiveRow.vue'
 import { useAuthStore } from '@/stores/auth'
-import { OBJECTIVE_SCOPES, OBJECTIVE_STATUSES, type ObjectiveScope } from '@/types/work'
+import { OBJECTIVE_SCOPES, type ObjectiveStatus } from '@/types/work'
 
-// Objectives: list with filters (RF-131) and creation (RF-97, RF-98).
+// Objectives the user sees, by status (spec 026, RF-15 to RF-20).
+const OBJECTIVE_ORDER: ObjectiveStatus[] = ['activo', 'borrador', 'cerrado', 'cancelado']
+const TABS = ['' as const, ...OBJECTIVE_ORDER]
 const { t } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
 const errorMessage = useErrorMessage()
-const { ownTeams } = usePeople()
+const canCreate = computed(() => auth.can('objectives:create:all', 'objectives:create:team'))
+const creating = ref(false)
 
-const status = ref('')
-const scope = ref('')
-const from = ref('')
-const to = ref('')
+const status = ref<'' | ObjectiveStatus>('')
+const blank = () => ({ text: '', scope: '', from: '', to: '', mine: false })
+const filters = ref(blank())
+const text = refDebounced(computed(() => filters.value.text.trim()), 250)
 const page = ref(1)
-watch([status, scope, from, to], () => (page.value = 1))
-const query = computed(() => ({ status: status.value, scope: scope.value, from: from.value, to: to.value, page: page.value }))
+const criteria = computed(() => ({
+  status: status.value,
+  q: text.value,
+  scope: filters.value.scope,
+  from: filters.value.from,
+  to: filters.value.to,
+  owner_id: filters.value.mine ? (auth.me?.id ?? '') : '',
+}))
+watch(criteria, () => (page.value = 1))
+const query = computed(() => ({ ...criteria.value, page: page.value }))
 const { data, error } = useQuery({
-  queryKey: ['objectives', query],
+  queryKey: ['objectives', computed(() => auth.me?.id), query],
   queryFn: () => listObjectives(query.value),
-  placeholderData: keepPreviousData,
+  // Only keep previous pages and filters within the same account.
+  placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === auth.me?.id ? previous : undefined,
 })
 const pages = computed(() => (data.value ? Math.max(1, Math.ceil(data.value.total / data.value.page_size)) : 1))
-
-// Scopes the user can create: organization only for admins (RF-98, matrix).
-const canCreate = computed(() => auth.can('objectives:create:all', 'objectives:create:team'))
-const scopes = computed(() => OBJECTIVE_SCOPES.filter((s) => s !== 'organizacion' || auth.can('objectives:create:all')))
-const { data: projects, error: projectsError } = useQuery({ queryKey: ['projects', 'for-objectives'], queryFn: objectiveProjects, enabled: canCreate })
-const form = ref({ title: '', scope: 'equipo' as ObjectiveScope, teamId: '', projectId: '', start: '', end: '' })
-const create = useMutation({
-  mutationFn: () => {
-    const f = form.value
-    return createObjective({
-      title: f.title,
-      scope: f.scope,
-      scope_team_id: f.scope === 'equipo' ? f.teamId : undefined,
-      scope_project_id: f.scope === 'proyecto' ? f.projectId : undefined,
-      period_start: f.start,
-      period_end: f.end,
-    })
-  },
-  onSuccess: (o) => router.push(`/objectives/${o.id}`),
-})
+const count = (s: '' | ObjectiveStatus) => {
+  const c = data.value?.counts
+  if (!c) return 0
+  return s ? c[s] : Object.values(c).reduce((a, b) => a + b, 0)
+}
+const more = ref(false)
+// How many of the folded filters are on.
+const folded = computed(() => [filters.value.scope, filters.value.from, filters.value.to].filter(Boolean).length)
+// The API sorts by status, so each group is a run of the page.
+const groups = computed(() =>
+  OBJECTIVE_ORDER.map((s) => ({ status: s, items: (data.value?.items ?? []).filter((o) => o.status === s) })).filter((g) => g.items.length),
+)
+const filtered = computed(() => Object.values(criteria.value).some(Boolean))
+function clear() {
+  filters.value = blank()
+  status.value = ''
+}
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <Alert v-if="projectsError" variant="destructive" role="alert">
-      <AlertDescription>{{ errorMessage(projectsError) }}</AlertDescription>
-    </Alert>
-    <h1 class="font-heading text-xl font-semibold">{{ t('objectives.title') }}</h1>
+  <div class="flex flex-col gap-6">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 class="font-heading text-xl font-semibold">{{ t('objectives.title') }}</h1>
+        <p class="text-sm text-muted-foreground">{{ t('objectives.subtitle') }}</p>
+      </div>
+      <Button v-if="canCreate && !creating" data-testid="objective-new" @click="creating = true">
+        <Plus aria-hidden="true" />{{ t('objectives.new') }}
+      </Button>
+    </div>
 
-    <form v-if="canCreate" class="grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-3" @submit.prevent="create.mutate()">
-      <Alert v-if="create.error.value" variant="destructive" role="alert" class="sm:col-span-3">
-        <AlertDescription>{{ errorMessage(create.error.value) }}</AlertDescription>
-      </Alert>
-      <div class="flex flex-col gap-1.5 sm:col-span-3">
-        <Label for="o-title">{{ t('objectives.new') }}</Label>
-        <Input id="o-title" v-model="form.title" :placeholder="t('objectives.titlePlaceholder')" required />
-      </div>
-      <div class="flex flex-col gap-1.5">
-        <Label for="o-scope">{{ t('objectives.scope') }}</Label>
-        <NativeSelect id="o-scope" v-model="form.scope">
-          <option v-for="s in scopes" :key="s" :value="s">{{ t(`objectives.scopes.${s}`) }}</option>
-        </NativeSelect>
-      </div>
-      <div v-if="form.scope === 'equipo'" class="flex flex-col gap-1.5">
-        <Label for="o-team">{{ t('projects.team') }}</Label>
-        <NativeSelect id="o-team" v-model="form.teamId" required>
-          <option value="" disabled>{{ t('projects.chooseTeam') }}</option>
-          <option v-for="{ team, depth } in ownTeams" :key="team.id" :value="team.id">{{ '  '.repeat(depth) + team.name }}</option>
-        </NativeSelect>
-      </div>
-      <div v-else-if="form.scope === 'proyecto'" class="flex flex-col gap-1.5">
-        <Label for="o-project">{{ t('objectives.project') }}</Label>
-        <NativeSelect id="o-project" v-model="form.projectId" required>
-          <option value="" disabled>{{ t('objectives.chooseProject') }}</option>
-          <option v-for="p in projects ?? []" :key="p.id" :value="p.id">{{ p.is_program ? t('objectives.program') + ' · ' : '' }}{{ p.identifier }} · {{ p.name }}</option>
-        </NativeSelect>
-      </div>
-      <div v-else />
-      <div class="flex items-end gap-2">
-        <div class="flex flex-col gap-1.5">
-          <Label for="o-start">{{ t('objectives.periodStart') }}</Label>
-          <Input id="o-start" v-model="form.start" type="date" required />
-        </div>
-        <div class="flex flex-col gap-1.5">
-          <Label for="o-end">{{ t('objectives.periodEnd') }}</Label>
-          <Input id="o-end" v-model="form.end" type="date" required />
-        </div>
-      </div>
-      <div><Button type="submit" :disabled="create.isPending.value">{{ t('common.create') }}</Button></div>
-    </form>
+    <NewObjective v-if="creating" @created="(o) => router.push(`/objectives/${o.id}`)" @cancel="creating = false" />
 
-    <div class="grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-4">
-      <NativeSelect v-model="status" :aria-label="t('objectives.status')">
-        <option value="">{{ t('objectives.anyStatus') }}</option>
-        <option v-for="s in OBJECTIVE_STATUSES" :key="s" :value="s">{{ t(`objectives.statuses.${s}`) }}</option>
-      </NativeSelect>
-      <NativeSelect v-model="scope" :aria-label="t('objectives.scope')">
-        <option value="">{{ t('objectives.anyScope') }}</option>
-        <option v-for="s in OBJECTIVE_SCOPES" :key="s" :value="s">{{ t(`objectives.scopes.${s}`) }}</option>
-      </NativeSelect>
-      <Input v-model="from" type="date" :aria-label="t('objectives.periodStart')" />
-      <Input v-model="to" type="date" :aria-label="t('objectives.periodEnd')" />
+    <div class="flex flex-col gap-3">
+      <div class="flex gap-1 overflow-x-auto border-b" role="group" :aria-label="t('objectives.status')">
+        <button
+          v-for="s in TABS"
+          :key="s"
+          type="button"
+          class="-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm outline-none focus-visible:bg-muted"
+          :class="status === s ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'"
+          :aria-pressed="status === s"
+          :data-testid="`objective-tab-${s || 'todos'}`"
+          @click="status = s"
+        >
+          {{ s ? t(`objectives.statuses.${s}`) : t('objectives.all') }}
+          <span class="rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">{{ count(s) }}</span>
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-sm">
+        <Input v-model="filters.text" type="search" class="w-full bg-background sm:w-72" :placeholder="t('objectives.searchTitle')" :aria-label="t('objectives.searchTitle')" />
+        <Button variant="outline" :aria-expanded="more" data-testid="objective-filters" @click="more = !more">
+          <SlidersHorizontal aria-hidden="true" />{{ t('objectives.filters') }}<span v-if="folded" class="tabular-nums">({{ folded }})</span>
+        </Button>
+        <label class="flex h-8 cursor-pointer items-center gap-2 px-2">
+          <input v-model="filters.mine" type="checkbox" class="size-4 accent-primary" />{{ t('objectives.mine') }}
+        </label>
+        <Button v-if="filtered" variant="ghost" size="sm" @click="clear">{{ t('objectives.clear') }}</Button>
+      </div>
+      <div v-if="more" class="grid gap-3 rounded-xl border bg-background p-4 text-sm sm:grid-cols-3">
+        <label class="flex flex-col gap-1.5">{{ t('objectives.scope') }}
+          <NativeSelect v-model="filters.scope">
+            <option value="">{{ t('objectives.anyScope') }}</option>
+            <option v-for="s in OBJECTIVE_SCOPES" :key="s" :value="s">{{ t(`objectives.scopes.${s}`) }}</option>
+          </NativeSelect>
+        </label>
+        <label class="flex flex-col gap-1.5">{{ t('objectives.overlapFrom') }}<Input v-model="filters.from" type="date" /></label>
+        <label class="flex flex-col gap-1.5">{{ t('objectives.overlapTo') }}<Input v-model="filters.to" type="date" /></label>
+      </div>
     </div>
 
     <Alert v-if="error" variant="destructive" role="alert">
       <AlertDescription>{{ errorMessage(error) }}</AlertDescription>
     </Alert>
 
-    <ul class="flex flex-col gap-2">
-      <li v-for="o in data?.items ?? []" :key="o.id" class="grid gap-2 rounded-lg border bg-background p-3 sm:grid-cols-[1fr_14rem]" data-testid="objective-row">
-        <div class="flex flex-wrap items-center gap-2">
-          <RouterLink :to="`/objectives/${o.id}`" class="font-medium hover:underline">{{ o.title }}</RouterLink>
-          <Badge :variant="objectiveVariant[o.status]">{{ t(`objectives.statuses.${o.status}`) }}</Badge>
-          <span class="text-xs text-muted-foreground">
-            {{ t(`objectives.scopes.${o.scope}`) }} · {{ o.period_start }} – {{ o.period_end }} · {{ o.owner.name }}
-          </span>
-        </div>
-        <ProgressBar :value="o.progress" :label="t('objectives.progress')" />
-      </li>
-    </ul>
-    <p v-if="data && data.items.length === 0" class="text-sm text-muted-foreground">{{ t('common.empty') }}</p>
-    <div v-if="data" class="flex items-center justify-between text-sm text-muted-foreground">
-      <span>{{ t('common.pageOf', { page: data.page, pages, total: data.total }) }}</span>
-      <div class="flex gap-2">
-        <Button variant="outline" size="sm" :disabled="page <= 1" @click="page--">{{ t('common.previous') }}</Button>
-        <Button variant="outline" size="sm" :disabled="page >= pages" @click="page++">{{ t('common.next') }}</Button>
+    <template v-if="data">
+      <section v-for="g in groups" :key="g.status" class="flex flex-col gap-3" :aria-label="t(`objectives.groups.${g.status}`)">
+        <h2 v-if="!status" class="text-sm font-medium">{{ t(`objectives.groups.${g.status}`) }}</h2>
+        <ul :class="g.status === 'activo' ? 'grid gap-4 lg:grid-cols-2' : 'divide-y rounded-xl border bg-background'">
+          <ObjectiveRow v-for="o in g.items" :key="o.id" :objective="o" />
+        </ul>
+      </section>
+      <div v-if="!data.items.length" class="flex flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-12 text-center text-sm text-muted-foreground" data-testid="objectives-empty">
+        <Target class="size-6" aria-hidden="true" />
+        {{ filtered ? t('objectives.noneFound') : t('objectives.noneYet') }}
+        <Button v-if="filtered" size="sm" variant="outline" @click="clear">{{ t('objectives.clear') }}</Button>
       </div>
-    </div>
+      <div v-if="pages > 1" class="flex items-center justify-between text-sm text-muted-foreground">
+        <span>{{ t('common.pageOf', { page: data.page, pages, total: data.total }) }}</span>
+        <div class="flex gap-2">
+          <Button variant="outline" size="sm" :disabled="page <= 1" @click="page--">{{ t('common.previous') }}</Button>
+          <Button variant="outline" size="sm" :disabled="page >= pages" @click="page++">{{ t('common.next') }}</Button>
+        </div>
+      </div>
+    </template>
+    <p v-else-if="!error" class="text-sm text-muted-foreground">{{ t('common.loading') }}</p>
   </div>
 </template>

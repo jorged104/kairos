@@ -47,29 +47,38 @@ func ref(ctx context.Context, q *sqlc.Queries, o sqlc.Objective) (authz.Objectiv
 	return authz.ObjectiveRef{ScopeTeamID: team, OwnerID: o.OwnerID}, err
 }
 
-func load(ctx context.Context, q *sqlc.Queries, id uuid.UUID, forUpdate bool) (sqlc.Objective, error) {
+// load returns an objective the caller sees; any other one does not exist for
+// them (spec 026, RF-3).
+func load(ctx context.Context, q *sqlc.Queries, p *authz.Principal, id uuid.UUID, forUpdate bool) (sqlc.Objective, authz.ObjectiveRef, error) {
 	get := q.GetObjective
 	if forUpdate {
 		get = q.GetObjectiveForUpdate
 	}
 	o, err := get(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return o, apperr.ErrNotFound
+		return o, authz.ObjectiveRef{}, apperr.ErrNotFound
 	}
 	if err != nil {
-		return o, fmt.Errorf("leer objetivo: %w", err)
+		return o, authz.ObjectiveRef{}, fmt.Errorf("leer objetivo: %w", err)
 	}
-	return o, nil
+	r, err := ref(ctx, q, o)
+	if err != nil {
+		return o, r, err
+	}
+	observer, err := q.IsObjectiveObserver(ctx, sqlc.IsObjectiveObserverParams{ObjectiveID: id, UserID: p.UserID})
+	if err != nil {
+		return o, r, fmt.Errorf("comprobar observador: %w", err)
+	}
+	if !p.SeesObjective(r, observer) {
+		return o, r, apperr.ErrNotFound
+	}
+	return o, r, nil
 }
 
 // manageable loads an objective the caller manages; closed or cancelled
 // objectives are read-only.
 func manageable(ctx context.Context, q *sqlc.Queries, p *authz.Principal, id uuid.UUID) (sqlc.Objective, error) {
-	o, err := load(ctx, q, id, true)
-	if err != nil {
-		return o, err
-	}
-	r, err := ref(ctx, q, o)
+	o, r, err := load(ctx, q, p, id, true)
 	if err != nil {
 		return o, err
 	}
@@ -162,7 +171,7 @@ func (s *Service) Create(ctx context.Context, p *authz.Principal, req createRequ
 }
 
 func (s *Service) Get(ctx context.Context, p *authz.Principal, id uuid.UUID) (Objective, error) {
-	o, err := load(ctx, s.store.Queries, id, false)
+	o, _, err := load(ctx, s.store.Queries, p, id, false)
 	if err != nil {
 		return Objective{}, err
 	}
@@ -228,11 +237,7 @@ func (s *Service) SetStatus(ctx context.Context, p *authz.Principal, id uuid.UUI
 	}
 	var out Objective
 	err := s.store.InTx(ctx, func(_ pgx.Tx, q *sqlc.Queries) error {
-		o, err := load(ctx, q, id, true)
-		if err != nil {
-			return err
-		}
-		r, err := ref(ctx, q, o)
+		o, r, err := load(ctx, q, p, id, true)
 		if err != nil {
 			return err
 		}
@@ -472,6 +477,50 @@ func (s *Service) LinkKeyResultMilestone(ctx context.Context, p *authz.Principal
 	})
 }
 
+// SetObserver designates or removes an observer, also of a closed objective
+// (spec 026, RF-7 to RF-13).
+func (s *Service) SetObserver(ctx context.Context, p *authz.Principal, id, userID uuid.UUID, observer bool) (Objective, error) {
+	var out Objective
+	err := s.store.InTx(ctx, func(_ pgx.Tx, q *sqlc.Queries) error {
+		o, r, err := load(ctx, q, p, id, true)
+		if err != nil {
+			return err
+		}
+		if !p.CanManageObjective(r) {
+			return apperr.ErrForbidden
+		}
+		entry := audit.Entry{Actor: audit.ByUser(p), TargetType: "objective", TargetID: id.String()}
+		var changed int64
+		if observer {
+			u, err := q.GetUser(ctx, userID)
+			if errors.Is(err, pgx.ErrNoRows) || (err == nil && u.Status != "active") {
+				return errInvalidObserver
+			}
+			if err != nil {
+				return fmt.Errorf("leer usuario: %w", err)
+			}
+			if changed, err = q.AddObjectiveObserver(ctx, sqlc.AddObjectiveObserverParams{ObjectiveID: id, UserID: userID}); err != nil {
+				return fmt.Errorf("añadir observador: %w", err)
+			}
+			entry.Action, entry.After = "objective.observer_added", map[string]any{"user_id": userID}
+		} else {
+			changed, err = q.RemoveObjectiveObserver(ctx, sqlc.RemoveObjectiveObserverParams{ObjectiveID: id, UserID: userID})
+			if err := unlinked(changed, err); err != nil {
+				return err
+			}
+			entry.Action, entry.Before = "objective.observer_removed", map[string]any{"user_id": userID}
+		}
+		if changed > 0 {
+			if err := audit.Record(ctx, q, entry); err != nil {
+				return err
+			}
+		}
+		out, err = view(ctx, q, p, o)
+		return err
+	})
+	return out, err
+}
+
 func linkAction(what string, linked bool) string {
 	if linked {
 		return "objective." + what + "_linked"
@@ -524,7 +573,7 @@ func view(ctx context.Context, q *sqlc.Queries, p *authz.Principal, o sqlc.Objec
 		ID: o.ID, Title: o.Title, Description: o.Description, Owner: workcore.Ref{ID: o.OwnerID}, Scope: o.Scope,
 		PeriodStart: workcore.Date{Time: o.PeriodStart}, PeriodEnd: workcore.Date{Time: o.PeriodEnd},
 		Status: o.Status, Version: o.Version, CreatedAt: o.CreatedAt,
-		KeyResults: []KeyResult{}, Projects: []ProjectLink{}, Milestones: []MilestoneLink{},
+		KeyResults: []KeyResult{}, Projects: []ProjectLink{}, Milestones: []MilestoneLink{}, Observers: []workcore.Ref{},
 	}
 	r, err := ref(ctx, q, o)
 	if err != nil {
@@ -538,6 +587,13 @@ func view(ctx context.Context, q *sqlc.Queries, p *authz.Principal, o sqlc.Objec
 	}
 	if len(people) == 1 {
 		out.Owner.Name = people[0].Name
+	}
+	observers, err := q.ObjectiveObservers(ctx, o.ID)
+	if err != nil {
+		return out, fmt.Errorf("leer observadores: %w", err)
+	}
+	for _, u := range observers {
+		out.Observers = append(out.Observers, workcore.Ref{ID: u.ID, Name: u.Name})
 	}
 	if o.ScopeTeamID != nil {
 		t, err := q.GetTeam(ctx, *o.ScopeTeamID)

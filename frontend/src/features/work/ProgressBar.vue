@@ -8,6 +8,6 @@ defineProps<{ value: number; label?: string }>()
     <div class="h-2 w-full min-w-16 overflow-hidden rounded-full bg-muted">
       <div class="h-full rounded-full bg-primary transition-all" :style="{ width: `${Math.min(100, Math.max(0, value))}%` }" />
     </div>
-    <span class="w-10 text-right text-xs tabular-nums text-muted-foreground">{{ value }} %</span>
+    <span class="w-10 shrink-0 text-right text-xs whitespace-nowrap tabular-nums text-muted-foreground">{{ value }} %</span>
   </div>
 </template>

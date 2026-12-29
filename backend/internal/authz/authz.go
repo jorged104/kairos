@@ -85,6 +85,7 @@ const (
 	WorkItemsWriteTeam        Permission = "workitems:write:team"
 	WorkItemsWriteParticipant Permission = "workitems:write:participant"
 	WorkItemsDeleteOwn        Permission = "workitems:delete:own"
+	ObjectivesReadAll         Permission = "objectives:read:all" // spec 026: every objective
 	ObjectivesCreateAll       Permission = "objectives:create:all"
 	ObjectivesCreateTeam      Permission = "objectives:create:team"
 	ObjectivesManageAll       Permission = "objectives:manage:all"
@@ -117,21 +118,21 @@ var rolePermissions = map[Role][]Permission{
 		UsersOffboard, RolesAssignAll, TeamMembersAll, TeamsManage, AttributesManage,
 		IdpMappingsManage, PasswordsSet, AuditRead, SelfPassword,
 		WorkRead, WorkComment, TemplatesUse, TemplatesManage, CatalogManage, ProjectsCreateAll,
-		ProjectsManageAll, WorkItemsWriteAll, ObjectivesCreateAll, ObjectivesManageAll, PortfolioManage, ProjectViewsShare,
+		ProjectsManageAll, WorkItemsWriteAll, ObjectivesReadAll, ObjectivesCreateAll, ObjectivesManageAll, PortfolioManage, ProjectViewsShare,
 		GamificationManage, SystemManage, DashboardOthersAll, LooseCreateOwn, LooseAssignAll,
 		ProjectsReadAll, OversightView, WorkflowOverride,
 	},
 	RoleDirector: {
 		DirectoryRead, SelfPassword,
 		WorkRead, WorkComment, TemplatesUse, ProjectsManageOwner, ProjectViewsShare, WorkItemsWriteParticipant, WorkItemsDeleteOwn,
-		ObjectivesManageOwner, DashboardOthersAll, LooseCreateOwn, ProjectsReadAll, OversightView,
+		ObjectivesReadAll, ObjectivesManageOwner, DashboardOthersAll, LooseCreateOwn, ProjectsReadAll, OversightView,
 	},
 	RoleLead: {
 		DirectoryRead, UsersReadFullTeam, UsersCreateTeam, UsersUpdateTeam, UsersStatusTeam,
 		RolesAssignBasic, TeamMembersTeam, SelfPassword,
 		WorkRead, WorkComment, TemplatesUse, ProjectsCreateTeam, ProjectsManageTeam, ProjectsManageOwner, ProjectViewsShare,
 		WorkItemsWriteTeam, WorkItemsWriteParticipant, WorkItemsDeleteOwn,
-		ObjectivesCreateTeam, ObjectivesManageTeam, ObjectivesManageOwner,
+		ObjectivesReadAll, ObjectivesCreateTeam, ObjectivesManageTeam, ObjectivesManageOwner,
 		DashboardOthersTeam, LooseCreateOwn, LooseAssignTeam, ProjectsReadTeam, OversightView,
 	},
 	RoleMember: {

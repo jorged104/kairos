@@ -108,3 +108,23 @@ FROM key_result_milestones x
 JOIN milestones m ON m.id = x.milestone_id
 JOIN projects p ON p.id = m.project_id
 WHERE x.objective_id = $1;
+
+-- Spec 026: observers of an objective.
+
+-- name: ObjectiveObservers :many
+SELECT u.id, u.name FROM objective_observers oo JOIN users u ON u.id = oo.user_id
+WHERE oo.objective_id = $1 ORDER BY u.name, u.id;
+
+-- name: IsObjectiveObserver :one
+SELECT EXISTS (SELECT 1 FROM objective_observers WHERE objective_id = $1 AND user_id = $2);
+
+-- name: AddObjectiveObserver :execrows
+INSERT INTO objective_observers (objective_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;
+
+-- name: RemoveObjectiveObserver :execrows
+DELETE FROM objective_observers WHERE objective_id = $1 AND user_id = $2;
+
+-- name: UserHasObjectives :one
+-- Whether somebody owns or observes any objective.
+SELECT (EXISTS (SELECT 1 FROM objectives o WHERE o.owner_id = sqlc.arg(user_id)::uuid)
+     OR EXISTS (SELECT 1 FROM objective_observers oo WHERE oo.user_id = sqlc.arg(user_id)::uuid))::boolean AS has;

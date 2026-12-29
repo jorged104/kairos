@@ -257,6 +257,12 @@ type ObjectiveMilestone struct {
 	MilestoneID uuid.UUID
 }
 
+type ObjectiveObserver struct {
+	ObjectiveID uuid.UUID
+	UserID      uuid.UUID
+	CreatedAt   time.Time
+}
+
 type ObjectiveProject struct {
 	ObjectiveID uuid.UUID
 	ProjectID   uuid.UUID

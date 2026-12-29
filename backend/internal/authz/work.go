@@ -122,7 +122,13 @@ func (p *Principal) CanCreateObjective(scopeTeamID *uuid.UUID) bool {
 	return scopeTeamID != nil && p.Has(ObjectivesCreateTeam) && p.ScopeTeams[*scopeTeamID]
 }
 
-// CanManageObjective: edit the objective, its key results and their links.
+// SeesObjective: every objective for who has that permission; anyone else, the
+// ones they own, manage or were made observers of (spec 026, RF-1, RF-2).
+func (p *Principal) SeesObjective(or ObjectiveRef, observer bool) bool {
+	return p.Has(ObjectivesReadAll) || or.OwnerID == p.UserID || observer || p.CanManageObjective(or)
+}
+
+// CanManageObjective: edit the objective, its key results, their links and its observers.
 func (p *Principal) CanManageObjective(or ObjectiveRef) bool {
 	return p.Has(ObjectivesManageAll) ||
 		(p.Has(ObjectivesManageTeam) && or.ScopeTeamID != nil && p.ScopeTeams[*or.ScopeTeamID]) ||
