@@ -83,6 +83,8 @@ export interface AuthConfig {
   local_enabled: boolean
   oidc_enabled: boolean
   registration_enabled: boolean
+  /** Registering ends in a link sent by mail, without a password (spec 027, RF-6). */
+  registration_by_mail?: boolean
   /** Only SSO is on and the initial administrator may still use a password (spec 015, RF-20). */
   emergency_enabled?: boolean
   theme?: Theme

@@ -94,6 +94,8 @@
     "register": {
       "title": "Crear cuenta",
       "description": "Regístrate con tu email y una contraseña.",
+      "descriptionMail": "Te enviaremos un enlace para crear tu contraseña.",
+      "sent": "Te hemos enviado un enlace a {email} para crear tu contraseña. Vale 7 días. Si no lo ves, mira en el correo no deseado.",
       "submit": "Crear cuenta",
       "backToLogin": "Ya tengo cuenta"
     }
@@ -282,6 +284,8 @@
     "local_auth_disabled": "El acceso con contraseña no está habilitado.",
     "oidc_disabled": "El acceso con la cuenta corporativa no está habilitado.",
     "registration_disabled": "El registro no está habilitado.",
+    "too_many_registrations": "Se han creado muchas cuentas desde esta conexión. Prueba dentro de una hora.",
+    "bootstrap_email_reserved": "Esta cuenta se crea desde el servidor. Consulta la guía de instalación.",
     "password_too_short": "La contraseña debe tener al menos 6 caracteres.",
     "password_too_long": "La contraseña no puede tener más de 128 caracteres.",
     "wrong_password": "La contraseña actual no es correcta.",
