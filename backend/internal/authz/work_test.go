@@ -122,4 +122,16 @@ func TestObjectiveChecks(t *testing.T) {
 	if !admin.CanManageObjective(org) {
 		t.Error("admin cannot manage objective")
 	}
+
+	// Who sees an objective (spec 026, RF-1, RF-2).
+	member := NewPrincipal(uuid.New(), "active", []Role{RoleMember}, nil)
+	director := NewPrincipal(uuid.New(), "active", []Role{RoleDirector}, nil)
+	for _, p := range []*Principal{admin, director, lead, owner, viewerOwner} {
+		if !p.SeesObjective(org, false) {
+			t.Errorf("%v does not see the objective", p.Roles)
+		}
+	}
+	if member.SeesObjective(inTeam, false) || !member.SeesObjective(inTeam, true) || member.CanManageObjective(inTeam) {
+		t.Error("a member sees only the objectives they observe, read only")
+	}
 }

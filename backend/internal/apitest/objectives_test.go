@@ -75,7 +75,7 @@ func TestObjectiveScopesAndPermissions(t *testing.T) {
 		t.Fatal("owner cannot manage its objective")
 	}
 	s.member.Post("/api/objectives/"+org.ID.String()+"/key-results", map[string]any{"title": "KR", "start_value": 0, "target_value": 1, "calc_mode": "manual"}).
-		Expect(t, http.StatusForbidden, "forbidden")
+		Expect(t, http.StatusNotFound, "not_found")
 	s.lead.Post("/api/objectives/"+org.ID.String()+"/key-results", map[string]any{"title": "KR", "start_value": 0, "target_value": 1, "calc_mode": "manual"}).
 		Expect(t, http.StatusForbidden, "forbidden")
 	s.viewer.Get("/api/objectives?scope=equipo").Expect(t, http.StatusOK)
@@ -83,7 +83,7 @@ func TestObjectiveScopesAndPermissions(t *testing.T) {
 	var page struct {
 		Total int `json:"total"`
 	}
-	s.viewer.Get("/api/objectives?scope=proyecto&from=2026-02-01&to=2026-02-28").Expect(t, http.StatusOK).JSON(t, &page)
+	s.lead.Get("/api/objectives?scope=proyecto&from=2026-02-01&to=2026-02-28").Expect(t, http.StatusOK).JSON(t, &page)
 	if page.Total != 1 {
 		t.Fatalf("filtered objectives = %d (RF-131)", page.Total)
 	}
@@ -127,13 +127,13 @@ func TestKeyResultsAndProgress(t *testing.T) {
 	if len(linked.Projects) != 2 || len(linked.Milestones) != 1 || linked.Milestones[0].Project.Identifier != "KAI" {
 		t.Fatalf("links = %+v (RF-106, RF-115)", linked)
 	}
-	s.member.Post(krPath+"/work-items", map[string]any{"id": wi1.ID}).Expect(t, http.StatusForbidden, "forbidden") // RF-127
+	s.member.Post(krPath+"/work-items", map[string]any{"id": wi1.ID}).Expect(t, http.StatusNotFound, "not_found") // spec 026, RF-3
 
 	// Closing a work item and completing the milestone move the derived KR (RF-110, RF-114).
 	s.patch(s.member, wi1, map[string]any{"status_id": s.env.CatalogID("statuses", "Cerrado")}).Expect(t, http.StatusOK)
 	s.lead.Post("/api/milestones/"+m1.ID.String()+"/complete", map[string]any{"version": m1.Version}).Expect(t, http.StatusOK)
 	var now objectiveDTO
-	s.viewer.Get(path).Expect(t, http.StatusOK).JSON(t, &now)
+	s.lead.Get(path).Expect(t, http.StatusOK).JSON(t, &now)
 	kr := now.KeyResults[1]
 	if kr.LinkedTotal != 3 || kr.LinkedDone != 2 || kr.Progress != 67 || kr.CurrentValue < 6.66 || kr.CurrentValue > 6.67 {
 		t.Fatalf("derived KR = %+v", kr)
@@ -241,7 +241,7 @@ func TestObjectiveProgramCoverage(t *testing.T) {
 	check(3, false)
 	unlink(group.ID)
 	check(1, false)
-	s.member.Do(http.MethodDelete, path+"/projects/"+child.ID.String(), nil).Expect(t, http.StatusForbidden, "forbidden")
+	s.lead.Do(http.MethodDelete, path+"/projects/"+child.ID.String(), nil).Expect(t, http.StatusForbidden, "forbidden")
 	check(1, false)
 }
 

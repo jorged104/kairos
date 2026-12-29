@@ -163,6 +163,7 @@ func TestHiddenLinks(t *testing.T) {
 	for _, p := range []uuid.UUID{bi, other.ID} {
 		s.admin.Post("/api/objectives/"+o.ID.String()+"/projects", map[string]any{"id": p}).Expect(t, http.StatusOK)
 	}
+	s.admin.Post("/api/objectives/"+o.ID.String()+"/observers", map[string]any{"id": s.memberID}).Expect(t, http.StatusOK)
 	var ob struct {
 		Projects []struct {
 			Name string `json:"name"`

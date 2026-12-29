@@ -43,6 +43,12 @@ func loadMe(ctx context.Context, store *db.Store, p *authz.Principal, method str
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return MeResponse{}, fmt.Errorf("cargar preferencias: %w", err)
 	}
+	me.SeesObjectives = p.Has(authz.ObjectivesReadAll)
+	if !me.SeesObjectives {
+		if me.SeesObjectives, err = store.UserHasObjectives(ctx, p.UserID); err != nil {
+			return MeResponse{}, fmt.Errorf("comprobar objetivos: %w", err)
+		}
+	}
 	for _, r := range roles {
 		me.Roles = append(me.Roles, RoleAssignment{Role: r.Role, Source: r.Source})
 	}

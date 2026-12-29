@@ -71,7 +71,17 @@ func init() {
 	}
 }
 
+// inObjective are the operations on one objective, which exists only for who
+// sees every objective and for its owner and observers (spec 026, RF-3).
+var inObjective = map[string]bool{
+	"ver objetivo": true, "editar objetivo": true, "crear resultado clave": true, "ligar hito a objetivo": true,
+	"designar observador": true, "quitar observador": true,
+}
+
 func unseen(op, actor string) bool {
+	if inObjective[op] {
+		return actor == "participant" || actor == "stranger" || actor == "viewer"
+	}
 	return inProject[op] && (actor == "stranger" || actor == "lead:out")
 }
 
@@ -409,6 +419,18 @@ var workOps = []workOp{
 	{"crear objetivo de equipo", func(m *workMatrix, c *Client, a string) *Response {
 		return c.Post("/api/objectives", map[string]any{"title": "O", "scope": "equipo", "scope_team_id": m.teamFor(a), "period_start": "2026-01-01", "period_end": "2026-03-31"})
 	}, map[string]int{"admin": 201, "lead:in": 201}},
+	{"ver objetivo", func(m *workMatrix, c *Client, a string) *Response {
+		return c.Get("/api/objectives/" + m.objective(a).ID.String())
+	}, workAll(200)},
+	{"designar observador", func(m *workMatrix, c *Client, a string) *Response {
+		return c.Post("/api/objectives/"+m.objective(a).ID.String()+"/observers", map[string]any{"id": m.actors["stranger"]})
+	}, managers(200)},
+	{"quitar observador", func(m *workMatrix, c *Client, a string) *Response {
+		// Somebody without another role here, so that no actor gains access by it.
+		path := "/api/objectives/" + m.objective(a).ID.String() + "/observers"
+		m.admin.Post(path, map[string]any{"id": m.actors["director"]}).Expect(m.t, http.StatusOK)
+		return c.Do(http.MethodDelete, path+"/"+m.actors["director"].String(), nil)
+	}, managers(200)},
 	{"editar objetivo", func(m *workMatrix, c *Client, a string) *Response {
 		o := m.objective(a)
 		return c.Do(http.MethodPatch, "/api/objectives/"+o.ID.String(), map[string]any{"version": o.Version, "title": "E",
